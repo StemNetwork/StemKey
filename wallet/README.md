@@ -170,10 +170,10 @@ Use **Settings → Preferences → Appearance** to choose Light, Dark, or System
 default. Dark is the initial appearance. The setting applies to each wallet
 on this Android installation, including the lock screen.
 
-Primary buttons show the Stem watermark when there is room for the full label.
-The watermark moves inward on press and returns on release or cancellation.
-With Android animations disabled, the button changes color and the watermark
-stays in place.
+Buttons change color on press. Navigation uses a short selection transition,
+and the balance details animate the depth of the capacity diagram when it
+first appears. With Android animations disabled, both the selection marker
+and the capacity diagram appear directly in their final state.
 
 ## Wallet security and recovery
 
