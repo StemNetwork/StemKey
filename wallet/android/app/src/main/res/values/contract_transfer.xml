@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contract_source_transfer">Receiving code</string>
+    <string name="contract_transfer_receive">Receive a contract</string>
+    <string name="contract_transfer_send_request">Send request with a code</string>
+    <string name="contract_transfer_send_signatures">Send signatures with a code</string>
+    <string name="contract_transfer_request_title">Send contract request</string>
+    <string name="contract_transfer_signatures_title">Send contract signatures</string>
+    <string name="contract_transfer_back_contract">Contract</string>
+    <string name="contract_transfer_receive_help">Create a code and share it with the device sending a contract request or signatures.</string>
+    <string name="contract_transfer_send_help">Enter the relay address and receiving code shown on the other device.</string>
+    <string name="contract_transfer_relay">HTTPS relay address</string>
+    <string name="contract_transfer_create_code">Create receiving code</string>
+    <string name="contract_transfer_check">Check for transfer</string>
+    <string name="contract_transfer_checking">Checking…</string>
+    <string name="contract_transfer_review">Review received contract</string>
+    <string name="contract_transfer_review_signatures">Review received signatures</string>
+    <string name="contract_transfer_qr">Contract transfer QR code</string>
+    <string name="contract_transfer_scan">Scan receiving QR</string>
+    <string name="contract_transfer_code_hint">Scan this code from the sending device. The code expires in 10 minutes.</string>
+    <string name="contract_transfer_code_label">Receiving code</string>
+    <string name="contract_transfer_copy_code">Copy receiving code</string>
+    <string name="contract_transfer_cancel_code">Cancel receiving code</string>
+    <string name="contract_transfer_waiting">Waiting for the sending device.</string>
+    <string name="contract_transfer_expired">This receiving code has expired.</string>
+    <string name="contract_transfer_expired_delivery">The code expired before delivery.</string>
+    <string name="contract_transfer_expired_receipt">The code expired. Checking for a saved receipt.</string>
+    <string name="contract_transfer_queued">Encrypted transfer queued.</string>
+    <string name="contract_transfer_uploaded">Waiting for the other device to save the transfer.</string>
+    <string name="contract_transfer_received">Received on the other device</string>
+    <string name="contract_transfer_new">Start a new transfer</string>
+    <string name="contract_transfer_send">Send encrypted transfer</string>
+    <string name="contract_transfer_preparing">Preparing transfer…</string>
+    <string name="contract_transfer_invalid_code">Enter a valid receiving code.</string>
+    <string name="contract_transfer_wrong_kind">This code is for a different type of transfer.</string>
+    <string name="contract_transfer_wrong_relay">Use the same relay as the receiving device.</string>
+    <string name="contract_transfer_reused_code">This receiving code already carries a transfer.</string>
+    <string name="contract_transfer_invalid_relay">Enter the relay’s HTTPS origin without a path.</string>
+    <string name="contract_transfer_bad_frame">The encrypted transfer could not be verified.</string>
+    <string name="contract_transfer_bad_receipt">The transfer receipt could not be verified.</string>
+    <string name="contract_transfer_outbox_full">Clear an earlier contract delivery before starting another.</string>
+    <string name="contract_transfer_request_changed">This contract request expired or its network changed.</string>
+    <string name="qr_scan_transfer">Use the camera or choose an image with a receiving code.</string>
+    <string name="qr_frame_transfer">Center the receiving QR code in the frame.</string>
+</resources>

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extensionName__",
+  "description": "__MSG_extensionDescription__",
+  "version": "0.8.0",
+  "default_locale": "en",
+  "icons": { "128": "stem-icon.png" },
+  "action": { "default_title": "__MSG_openWallet__", "default_icon": "stem-icon.png" },
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "externally_connectable": { "matches": ["https://*/*"] },
+  "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+<title>STEM solid cell for small sizes on dark</title>
+<line x1="58" y1="56" x2="28" y2="22" stroke="#E6ECF3" stroke-width="7.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="85" y2="27" stroke="#E6ECF3" stroke-width="7.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="99" y2="66" stroke="#E6ECF3" stroke-width="7.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="58" y2="99" stroke="#E6ECF3" stroke-width="7.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="21" y2="66" stroke="#E6ECF3" stroke-width="7.3" stroke-linecap="butt"/>
+<circle cx="28" cy="22" r="9.15" fill="#E6ECF3"/>
+<circle cx="85" cy="27" r="9.049999999999999" fill="#E6ECF3"/>
+<circle cx="99" cy="66" r="8.95" fill="#E6ECF3"/>
+<circle cx="58" cy="99" r="9.549999999999999" fill="#E6ECF3"/>
+<circle cx="21" cy="66" r="8.85" fill="#E6ECF3"/>
+<circle cx="58" cy="56" r="17.1" fill="#E6ECF3"/>
+</svg>

@@ -1,0 +1,25 @@
+[package]
+name = "stem-vm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+ckb-script = { workspace = true, default-features = false, features = ["detect-asm", "vm-reuse"] }
+ckb-hash.workspace = true
+ed25519-dalek.workspace = true
+ckb-types.workspace = true
+ckb-vm.workspace = true
+stem-ledger = { path = "../ledger" }
+lru.workspace = true
+serde = { workspace = true, features = ["derive"] }
+rayon.workspace = true
+secp256k1 = { version = "=0.30.0", features = ["recovery"] }
+
+[dev-dependencies]
+ckb-crypto.workspace = true
+k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
+tempfile.workspace = true

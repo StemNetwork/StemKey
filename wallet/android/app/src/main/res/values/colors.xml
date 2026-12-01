@@ -1,0 +1,5 @@
+<resources>
+    <color name="wallet_launcher_background">#142338</color>
+    <color name="wallet_window_background">#101923</color>
+    <color name="wallet_system_accent">#ACC8F7</color>
+</resources>

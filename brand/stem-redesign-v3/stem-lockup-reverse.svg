@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="395" height="120" viewBox="0 0 395 120">
+<title>STEM on dark</title>
+<line x1="58" y1="56" x2="28" y2="22" stroke="#E6ECF3" stroke-width="5.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="85" y2="27" stroke="#E6ECF3" stroke-width="5.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="99" y2="66" stroke="#E6ECF3" stroke-width="5.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="58" y2="99" stroke="#E6ECF3" stroke-width="5.3" stroke-linecap="butt"/>
+<line x1="58" y1="56" x2="21" y2="66" stroke="#E6ECF3" stroke-width="5.3" stroke-linecap="butt"/>
+<circle cx="28" cy="22" r="8.8" fill="#E6ECF3"/>
+<circle cx="85" cy="27" r="8.7" fill="#E6ECF3"/>
+<circle cx="99" cy="66" r="8.6" fill="#E6ECF3"/>
+<circle cx="58" cy="99" r="9.2" fill="#E6ECF3"/>
+<circle cx="21" cy="66" r="8.5" fill="#E6ECF3"/>
+<circle cx="58" cy="56" r="16.6" fill="#E6ECF3"/><g transform="translate(114.00000000 -0.90000000) scale(1.2200000000)" fill="#E6ECF3">
+<g><g transform="translate(2 13.333333) scale(0.722222222)"><path fill-rule="evenodd" d="M82 12H38C24 12 14 21.1 14 33.5S23.4 55 38 55H56C63.6 55 68 57.8 68 62.5S63.6 70 56 70H21L14 77V84H58C72.6 84 82 74.9 82 62.5S72.6 41 58 41H40C32.4 41 28 38.2 28 33.5S32.4 26 40 26H75L82 19Z" /></g><path fill-rule="evenodd" d="M67 22h42v9h-16.5v43h-9V31H67z M117 22h37v9h-28v12h24v9h-24v13h28v9h-37z M163 74V22h9.6L188 44.33 203.4 22h9.6v52h-9V37.33l-13.5 19h-5l-13.5-19V74z" /></g>
+
+</g>
+</svg>

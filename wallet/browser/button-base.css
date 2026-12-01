@@ -1,0 +1,39 @@
+/*
+ * Adapted from Web Awesome 3.15.0, dist/styles/native.css (Buttons).
+ * Copyright (c) 2025 Fonticons, Inc. See LICENSE.webawesome.md (MIT).
+ * Scoped to native buttons, with StemKey's target size and wrapping labels.
+ */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--wa-form-control-height);
+  min-block-size: var(--wa-form-control-height);
+  padding: 8px var(--wa-form-control-padding-inline);
+  border: 0;
+  border-radius: var(--wa-form-control-border-radius);
+  background-color: var(--wa-color-fill-loud);
+  color: var(--wa-color-on-loud);
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  text-decoration: none;
+  transition-property: background-color, color;
+  transition-duration: var(--wa-transition-fast);
+  transition-timing-function: var(--wa-transition-easing);
+}
+@media (hover: hover) {
+  button:enabled:hover {
+    background-color: color-mix(in oklab, var(--wa-color-fill-loud), var(--wa-color-mix-hover));
+  }
+}
+button:enabled:active {
+  background-color: color-mix(in oklab, var(--wa-color-fill-loud), var(--wa-color-mix-active));
+  transition-duration: 0ms;
+}
+button:disabled {
+  background-color: var(--button-disabled);
+  color: var(--on-disabled);
+  cursor: default;
+  transition: none;
+}

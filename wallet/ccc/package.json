@@ -1,0 +1,22 @@
+{
+  "name": "stem-wallet-ckb",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@ckb-ccc/core": "1.23.0",
+    "@material/web": "2.5.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@scure/base": "2.0.0",
+    "@scure/bip32": "2.0.1",
+    "@scure/bip39": "2.0.1",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "scripts": {
+    "build": "esbuild transaction.mjs --bundle --platform=browser --target=chrome100 --format=iife --global-name=StemCcc --minify",
+    "build:browser": "node build-browser.mjs"
+  }
+}

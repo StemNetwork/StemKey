@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contract_source_transfer">接收码</string>
+    <string name="contract_transfer_receive">接收合约</string>
+    <string name="contract_transfer_send_request">用接收码发送请求</string>
+    <string name="contract_transfer_send_signatures">用接收码发送签名</string>
+    <string name="contract_transfer_request_title">发送合约请求</string>
+    <string name="contract_transfer_signatures_title">发送合约签名</string>
+    <string name="contract_transfer_back_contract">合约</string>
+    <string name="contract_transfer_receive_help">创建接收码并分享给发送合约请求或签名的设备。</string>
+    <string name="contract_transfer_send_help">输入另一台设备显示的中继地址和接收码。</string>
+    <string name="contract_transfer_relay">HTTPS 中继地址</string>
+    <string name="contract_transfer_create_code">创建接收码</string>
+    <string name="contract_transfer_check">检查传输</string>
+    <string name="contract_transfer_checking">正在检查…</string>
+    <string name="contract_transfer_review">核对收到的合约</string>
+    <string name="contract_transfer_review_signatures">核对收到的签名</string>
+    <string name="contract_transfer_qr">合约传输二维码</string>
+    <string name="contract_transfer_scan">扫描接收二维码</string>
+    <string name="contract_transfer_code_hint">请用发送设备扫码。接收码将在 10 分钟后失效。</string>
+    <string name="contract_transfer_code_label">接收码</string>
+    <string name="contract_transfer_copy_code">复制接收码</string>
+    <string name="contract_transfer_cancel_code">取消接收码</string>
+    <string name="contract_transfer_waiting">正在等待发送设备。</string>
+    <string name="contract_transfer_expired">此接收码已失效。</string>
+    <string name="contract_transfer_expired_delivery">送达前接收码已失效。</string>
+    <string name="contract_transfer_expired_receipt">接收码已失效，正在检查送达回执。</string>
+    <string name="contract_transfer_queued">加密传输已排队。</string>
+    <string name="contract_transfer_uploaded">正在等待另一台设备保存。</string>
+    <string name="contract_transfer_received">另一台设备已接收</string>
+    <string name="contract_transfer_new">开始新传输</string>
+    <string name="contract_transfer_send">发送加密文档</string>
+    <string name="contract_transfer_preparing">正在准备传输…</string>
+    <string name="contract_transfer_invalid_code">请输入有效的接收码。</string>
+    <string name="contract_transfer_wrong_kind">此接收码用于其他类型的传输。</string>
+    <string name="contract_transfer_wrong_relay">请使用与接收设备相同的中继地址。</string>
+    <string name="contract_transfer_reused_code">此接收码已用于传输。</string>
+    <string name="contract_transfer_invalid_relay">请输入中继的 HTTPS 源地址，省略路径。</string>
+    <string name="contract_transfer_bad_frame">无法验证加密传输。</string>
+    <string name="contract_transfer_bad_receipt">无法验证传输回执。</string>
+    <string name="contract_transfer_outbox_full">请先清除一条较早的合约传输记录。</string>
+    <string name="contract_transfer_request_changed">合约请求已过期，或当前网络已变更。</string>
+    <string name="qr_scan_transfer">用摄像头扫描，或选择含有接收码的图片。</string>
+    <string name="qr_frame_transfer">请将接收二维码对准取景框。</string>
+</resources>

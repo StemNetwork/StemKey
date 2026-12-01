@@ -1,0 +1,330 @@
+@font-face {
+  font-family: "Geist";
+  src: url("geist_semibold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 "Inter", "Segoe UI", sans-serif;
+  color: #edf3fc;
+  background: #101923;
+  --surface: #172331;
+  --border: #354759;
+  --control-border: #8198b2;
+  --muted: #a2b4cb;
+  --accent: #acc8f7;
+  --focus: #b6d0fa;
+  --primary: #aec9f6;
+  --on-primary: #12263e;
+  --secondary: #1e2d40;
+  --danger: #ffb0ba;
+  --on-danger: #12263e;
+  --button-muted: #bbc9dc;
+  --control: #1e2d3d;
+  --input: #172331;
+  --selected: #243b55;
+  --on-selected: #edf3fc;
+  --error: #ffb0ba;
+  --error-surface: #432b38;
+  --notice: #91d5b6;
+  --notice-surface: #17372d;
+  --disabled: #253243;
+  --on-disabled: #a4b4c7;
+  --card-padding: 12px;
+  --card-gap: 8px;
+  --motion-settle: cubic-bezier(.16, 1, .3, 1);
+  --motion-tab-select-ms: 110ms;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+.top { border-bottom: 1px solid var(--border); }
+.wordmark { min-height: 62px; display: flex; align-items: center; gap: 8px; font: 600 20px/24px "Geist", "Segoe UI", sans-serif; letter-spacing: -.015em; }
+.wordmark img, .network-heading img { display: block; }
+.network-heading { display: flex; align-items: center; gap: 8px; }
+.layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; padding-block: 24px 48px; }
+main { min-width: 0; }
+nav { display: flex; flex-direction: column; gap: 8px; padding-right: 14px; border-right: 1px solid var(--border); }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.12; letter-spacing: -.035em; }
+h2 { font-size: 1.125rem; line-height: 1.35; }
+.heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--card-gap); margin-bottom: 14px; }
+.heading p { margin-top: 6px; }
+.muted { color: var(--muted); }
+.card { padding-block: var(--card-padding); border-top: 1px solid var(--border); }
+.card + .card { margin-top: var(--card-gap); }
+.stack { display: grid; gap: var(--card-gap); }
+.stack > button { justify-self: start; max-width: 100%; }
+.row { display: flex; gap: var(--card-gap); flex-wrap: wrap; align-items: center; }
+.spread { justify-content: space-between; }
+.list { display: grid; gap: 5px; }
+.list article { min-height: 44px; padding: 6px 0; border-top: 1px solid var(--border); }
+.list article > :first-child { overflow-wrap: anywhere; }
+.label { color: var(--muted); font-size: .875rem; }
+.eyebrow { color: var(--accent); font-weight: 650; }
+.error { padding: 8px 12px; border-radius: 8px; background: var(--error-surface); color: var(--error); margin-bottom: var(--card-gap); }
+.notice { padding: 8px 12px; border-radius: 8px; background: var(--notice-surface); color: var(--notice); margin-bottom: var(--card-gap); }
+.copy-notice:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.receipt-status { display: flex; align-items: center; gap: 8px; }
+.receipt-status .wallet-glyph { color: var(--button-muted); }
+.receipt-status-confirmed .wallet-glyph { color: var(--notice); }
+.receipt-status-rejected .wallet-glyph { color: var(--error); }
+.code { font: 700 clamp(1.9rem, 5vw, 3rem)/1.2 ui-monospace, monospace; letter-spacing: .09em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  --wa-form-control-height: 48px;
+  --wa-form-control-padding-inline: 14px;
+  --wa-form-control-border-radius: 8px;
+  --wa-color-fill-loud: var(--secondary);
+  --wa-color-on-loud: var(--accent);
+  --wa-color-mix-hover: currentColor 3%;
+  --wa-color-mix-active: currentColor 18%;
+  --wa-transition-fast: 130ms;
+  --wa-transition-easing: var(--motion-settle);
+  --button-disabled: transparent;
+  position: relative;
+  max-inline-size: 100%;
+  color: var(--wa-color-on-loud);
+  font: 600 .875rem/1.25rem "Geist", "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+button.primary {
+  --wa-color-fill-loud: var(--primary);
+  --wa-color-on-loud: var(--on-primary);
+}
+button.destructive {
+  --wa-color-fill-loud: var(--danger);
+  --wa-color-on-loud: var(--on-danger);
+}
+button:is(.primary, .destructive) { --button-disabled: var(--disabled); }
+button.text, button.icon, nav button {
+  --wa-color-fill-loud: transparent;
+  --wa-color-mix-hover: currentColor 8%;
+  --wa-color-mix-active: currentColor 20%;
+  padding-inline: 10px;
+}
+button.icon {
+  --wa-color-on-loud: var(--button-muted);
+  width: 48px;
+  padding: 0;
+}
+.wallet-glyph {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  background-color: currentColor;
+  mask: var(--glyph) center / contain no-repeat;
+}
+button.has-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+button.has-glyph .wallet-glyph { width: 18px; height: 18px; flex-basis: 18px; }
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+  --wa-color-on-loud: var(--button-muted);
+  justify-content: flex-start;
+  transition: none;
+}
+nav button[aria-current="page"] {
+  --wa-color-fill-loud: var(--selected);
+  --wa-color-on-loud: var(--accent);
+}
+nav button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 8px;
+  width: 2px;
+  background: currentColor;
+  border-radius: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+nav button[aria-current="page"]::before {
+  opacity: 1;
+  animation: wallet-tab-marker var(--motion-tab-select-ms) var(--motion-settle);
+}
+@keyframes wallet-tab-marker { from { transform: scaleY(.6); } to { transform: scaleY(1); } }
+button:focus-visible { outline: 0; }
+button:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: 3px;
+  width: clamp(20px, 50%, 48px);
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+nav button:focus-visible::after { inset-block-end: -4px; }
+button:dir(rtl):focus-visible::after { transform: translateX(50%); }
+input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 10px; background: var(--input); padding: 9px 11px; }
+textarea { font-family: ui-monospace, monospace; resize: vertical; }
+input[type="file"]::file-selector-button {
+  min-height: 48px;
+  font: 600 .875rem/1.25rem "Geist", "Segoe UI", sans-serif;
+  cursor: pointer;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--control-border);
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-inline-end: 9px;
+  transition: background-color 150ms cubic-bezier(.16, 1, .3, 1);
+}
+input[type="file"]::file-selector-button:hover { background: var(--control); }
+input[type="file"]::file-selector-button:active { background: var(--selected); }
+label { display: grid; gap: 6px; font-weight: 600; }
+:not(button):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+dl { display: grid; grid-template-columns: minmax(95px, 150px) minmax(0, 1fr); gap: 9px 13px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.transfer-invitation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-block: 12px;
+}
+.transfer-qr { width: 180px; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 6px; }
+.transfer-code { font: 500 .875rem/1.4 ui-monospace, monospace; }
+.transfer-facts, .transfer-status { margin-block: 12px; }
+@media (max-width: 610px) {
+  .transfer-invitation { grid-template-columns: minmax(0, 1fr); }
+}
+.check { display: flex; align-items: center; gap: 10px; }
+.check input { width: 18px; height: 18px; accent-color: var(--primary); }
+.phrase { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 22px; margin-block: 0; padding-inline-start: 24px; }
+.phrase li { padding: 7px 9px; border: 1px solid var(--border); border-radius: 9px; }
+.address-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-block: 8px; }
+.proof-facts dt:has(+ .copy-fact) { align-self: center; }
+.copy-fact { display: grid; grid-template-columns: minmax(0, max-content) auto; justify-content: start; gap: 8px; align-items: center; }
+.address { display: block; overflow-wrap: anywhere; }
+.literal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, monospace;
+    background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: var(--card-padding); }
+.proof-facts { border-top: 1px solid var(--border); padding-block: 8px 4px; }
+.payment-amount { font-size: clamp(1.8rem, 4vw, 2.65rem); font-weight: 700; line-height: 1.25; }
+.payment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); }
+.wallet-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .43fr); gap: 24px; margin-bottom: 24px; }
+.wallet-overview .card { align-content: start; margin-top: 0; }
+.wallet-ledger > h2 { color: var(--muted); font-size: .875rem; margin-bottom: 8px; }
+.wallet-ledger-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-block: 1px solid var(--border); }
+.wallet-ledger-pane { display: grid; grid-template-rows: auto 1fr auto; align-items: start; gap: 9px; padding-block: 12px; }
+.wallet-ledger-pane + .wallet-ledger-pane { border-inline-start: 1px solid var(--border); padding-inline-start: 12px; }
+.wallet-ledger-pane:has(+ .wallet-ledger-pane) { padding-inline-end: 12px; }
+.wallet-ledger-pane h3 { margin: 0; font: 600 1rem/1.4 "Geist", "Segoe UI", sans-serif; }
+.wallet-ledger-actions { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 6px; }
+.wallet-ledger-actions button { --wa-form-control-padding-inline: 9px; }
+.wallet-ledger-actions .text { grid-column: 1 / -1; justify-self: start; }
+.balance-readout { position: relative; display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.balance-readout.is-refreshed::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -4px;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transform-origin: left;
+  pointer-events: none;
+  animation: wallet-balance-confirm 240ms var(--motion-settle) both;
+}
+:dir(rtl) .balance-readout.is-refreshed::after { transform-origin: right; }
+@keyframes wallet-balance-confirm {
+  0% { transform: scaleX(.25); opacity: .8; }
+  60% { transform: scaleX(1); opacity: .6; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+.wallet-ledger-amount {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  font: 600 clamp(1.75rem, 4vw, 2.2rem)/1.15 "Geist", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
+.wallet-ledger-unit { color: var(--muted); font-size: .875rem; letter-spacing: 0; }
+main > button.text:first-child { margin-block-end: 10px; }
+
+@media (max-width: 1060px) {
+  .wallet-overview { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .wallet-ledger-grid { grid-auto-flow: row; }
+  .wallet-ledger-pane:has(+ .wallet-ledger-pane), .wallet-ledger-pane + .wallet-ledger-pane { padding-inline: 0; }
+  .wallet-ledger-pane + .wallet-ledger-pane { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}
+@media (max-width: 720px) {
+  .shell { width: calc(100% - 30px); }
+  .layout { grid-template-columns: 1fr; padding-block: 14px 32px; gap: 12px; }
+  nav { padding: 0; border: 0; flex-direction: row; flex-wrap: wrap; }
+  nav button { width: auto; }
+  nav button::before {
+    inset-inline: 0;
+    inset-block: auto 3px;
+    margin-inline: auto;
+    width: 24px;
+    height: 2px;
+  }
+  nav button[aria-current="page"]::before { animation-name: wallet-tab-marker-narrow; }
+  .wordmark { min-height: 52px; }
+  .payment-fields { grid-template-columns: 1fr; }
+  .phrase { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@keyframes wallet-tab-marker-narrow { from { transform: scaleX(.6); } to { transform: scaleX(1); } }
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    color: #172538;
+    background: #f4f6f9;
+    --surface: #ffffff;
+    --border: #d5dfeb;
+    --control-border: #637790;
+    --muted: #50647b;
+    --accent: #264e94;
+    --focus: #315ea9;
+    --primary: #244988;
+    --on-primary: #ffffff;
+    --secondary: #e8eff9;
+    --danger: #a13646;
+    --on-danger: #ffffff;
+    --button-muted: #41556d;
+    --control: #ecf1f7;
+    --input: #ffffff;
+    --selected: #dfeaf8;
+    --on-selected: #172538;
+    --error: #a13646;
+    --error-surface: #fbecee;
+    --notice: #17634a;
+    --notice-surface: #e4f2ea;
+    --disabled: #e7edf4;
+    --on-disabled: #51667f;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button, nav button::before, input[type="file"]::file-selector-button { transition: none; }
+  nav button[aria-current="page"]::before, .balance-readout.is-refreshed::after { animation: none; }
+}
+
+@media (forced-colors: active) {
+  button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  button:focus-visible::after { display: none; }
+  .wallet-glyph, nav button[aria-current="page"]::before { forced-color-adjust: none; background-color: ButtonText; }
+}

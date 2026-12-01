@@ -1,0 +1,1491 @@
+{
+  "protocol": "Strand",
+  "integer_order": "little",
+  "types": [
+    {
+      "name": "Uint32",
+      "kind": "fixed",
+      "size": 4
+    },
+    {
+      "name": "Uint64",
+      "kind": "fixed",
+      "size": 8
+    },
+    {
+      "name": "Uint128",
+      "kind": "fixed",
+      "size": 16
+    },
+    {
+      "name": "Uint64Opt",
+      "kind": "optional",
+      "item": "Uint64"
+    },
+    {
+      "name": "Byte32",
+      "kind": "fixed",
+      "size": 32
+    },
+    {
+      "name": "Uint16",
+      "kind": "fixed",
+      "size": 2
+    },
+    {
+      "name": "Byte64",
+      "kind": "fixed",
+      "size": 64
+    },
+    {
+      "name": "Bytes",
+      "kind": "bytes"
+    },
+    {
+      "name": "Byte32Vec",
+      "kind": "dense_vector",
+      "item": "Byte32"
+    },
+    {
+      "name": "Script",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "code_hash",
+          "type": "Byte32"
+        },
+        {
+          "name": "hash_type",
+          "type": "ScriptAddress"
+        },
+        {
+          "name": "args",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "OutPoint",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tx_hash",
+          "type": "Byte32"
+        },
+        {
+          "name": "index",
+          "type": "Uint32"
+        }
+      ]
+    },
+    {
+      "name": "Since",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "byte"
+        },
+        {
+          "name": "value",
+          "type": "Uint64"
+        }
+      ]
+    },
+    {
+      "name": "CellInput",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "since",
+          "type": "Since"
+        },
+        {
+          "name": "previous_output",
+          "type": "OutPoint"
+        }
+      ]
+    },
+    {
+      "name": "CellDep",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "out_point",
+          "type": "OutPoint"
+        },
+        {
+          "name": "dep_type",
+          "type": "byte"
+        }
+      ]
+    },
+    {
+      "name": "ScriptVec",
+      "kind": "dense_vector",
+      "item": "Script"
+    },
+    {
+      "name": "CellDepVec",
+      "kind": "dense_vector",
+      "item": "CellDep"
+    },
+    {
+      "name": "CellInputVec",
+      "kind": "dense_vector",
+      "item": "CellInput"
+    },
+    {
+      "name": "CellVec",
+      "kind": "dense_vector",
+      "item": "Cell"
+    },
+    {
+      "name": "Cell",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "capacity",
+          "type": "Uint64"
+        },
+        {
+          "name": "lock",
+          "type": "Script"
+        },
+        {
+          "name": "type_scripts",
+          "type": "ScriptVec",
+          "bit": 0
+        },
+        {
+          "name": "data",
+          "type": "Bytes"
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "L1Anchor",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "height",
+          "type": "Uint64"
+        },
+        {
+          "name": "hash",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "OutPointVec",
+      "kind": "dense_vector",
+      "item": "OutPoint"
+    },
+    {
+      "name": "BridgeMint",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "l1_genesis",
+          "type": "Byte32"
+        },
+        {
+          "name": "deposits",
+          "type": "OutPointVec"
+        }
+      ]
+    },
+    {
+      "name": "MintObservation",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "authority",
+          "type": "Byte32"
+        },
+        {
+          "name": "previous_anchor",
+          "type": "L1Anchor"
+        },
+        {
+          "name": "anchor",
+          "type": "L1Anchor"
+        },
+        {
+          "name": "vault",
+          "type": "VaultUpdate"
+        },
+        {
+          "name": "capacity",
+          "type": "Uint64"
+        },
+        {
+          "name": "units",
+          "type": "Uint128"
+        }
+      ]
+    },
+    {
+      "name": "StakeSnapshot",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "epoch",
+          "type": "Uint64"
+        },
+        {
+          "name": "signing_anchor",
+          "type": "Byte32"
+        },
+        {
+          "name": "commitment",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "VaultUpdate",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "lane",
+          "type": "Byte32"
+        },
+        {
+          "name": "input",
+          "type": "OutPoint"
+        },
+        {
+          "name": "output",
+          "type": "OutPoint"
+        }
+      ]
+    },
+    {
+      "name": "WithdrawalPaid",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "vault",
+          "type": "VaultUpdate"
+        },
+        {
+          "name": "nonce",
+          "type": "Uint64"
+        },
+        {
+          "name": "receipt",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "ReserveMoved",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "source",
+          "type": "VaultUpdate"
+        },
+        {
+          "name": "destination",
+          "type": "VaultUpdate"
+        },
+        {
+          "name": "capacity",
+          "type": "Uint64"
+        }
+      ]
+    },
+    {
+      "name": "BridgeSettlement",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "l1_genesis",
+          "type": "Byte32"
+        },
+        {
+          "name": "authority",
+          "type": "Byte32"
+        },
+        {
+          "name": "previous_anchor",
+          "type": "L1Anchor"
+        },
+        {
+          "name": "anchor",
+          "type": "L1Anchor"
+        },
+        {
+          "name": "action",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "FeeClaim",
+      "kind": "sequence",
+      "fields": [
+        { "name": "fund", "type": "byte" },
+        { "name": "amount", "type": "CompactUint64" },
+        { "name": "claimed_before", "type": "CompactUint64" }
+      ]
+    },
+    {
+      "name": "RewardPosition",
+      "kind": "sequence",
+      "fields": [
+        { "name": "kind", "type": "byte" },
+        { "name": "identity", "type": "Bytes" },
+        { "name": "metadata", "type": "Bytes" }
+      ]
+    },
+    {
+      "name": "RewardPositionVec",
+      "kind": "dense_vector",
+      "item": "RewardPosition"
+    },
+    {
+      "name": "RewardEpochProof",
+      "kind": "sequence",
+      "fields": [
+        { "name": "epoch", "type": "CompactUint64" },
+        { "name": "registry", "type": "Bytes" },
+        { "name": "committee", "type": "Bytes" },
+        { "name": "positions", "type": "RewardPositionVec" }
+      ]
+    },
+    {
+      "name": "RewardEpochProofVec",
+      "kind": "dense_vector",
+      "item": "RewardEpochProof"
+    },
+    {
+      "name": "RewardClaim",
+      "kind": "sequence",
+      "fields": [
+        { "name": "payout", "type": "CompactUint64" },
+        { "name": "recipient", "type": "Bytes" },
+        { "name": "epochs", "type": "RewardEpochProofVec" }
+      ]
+    },
+    {
+      "name": "ProtocolOperation",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "byte"
+        },
+        {
+          "name": "payload",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "L1AnchorUpdate",
+      "kind": "sequence",
+      "fields": [
+        { "name": "l1_genesis", "type": "Byte32" },
+        { "name": "authority", "type": "Byte32" },
+        { "name": "previous_anchor", "type": "L1Anchor" },
+        { "name": "anchor", "type": "L1Anchor" }
+      ]
+    },
+    {
+      "name": "ProtocolOperationOpt",
+      "kind": "optional",
+      "item": "ProtocolOperation"
+    },
+    {
+      "name": "Attestation",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "signer",
+          "type": "Uint16"
+        },
+        {
+          "name": "signature",
+          "type": "Byte64"
+        }
+      ]
+    },
+    {
+      "name": "AttestationVec",
+      "kind": "dense_vector",
+      "item": "Attestation"
+    },
+    {
+      "name": "Certificate",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "body",
+          "type": "Bytes"
+        },
+        {
+          "name": "attestations",
+          "type": "AttestationVec"
+        }
+      ]
+    },
+    {
+      "name": "CertificateOpt",
+      "kind": "optional",
+      "item": "Certificate"
+    },
+    {
+      "name": "L1ReferenceSet",
+      "kind": "dense_vector",
+      "item": "L1Reference"
+    },
+    {
+      "name": "L1Reference",
+      "kind": "sequence",
+      "fields": [
+        { "name": "kind", "type": "byte" },
+        { "name": "genesis", "type": "Byte32" },
+        { "name": "out_point", "type": "OutPoint" },
+        { "name": "creation", "type": "L1Anchor" },
+        { "name": "anchor", "type": "L1Anchor" },
+        { "name": "output", "type": "Bytes" },
+        { "name": "data", "type": "Bytes" }
+      ]
+    },
+    {
+      "name": "LineageSelector",
+      "kind": "uleb",
+      "bits": 65
+    },
+    {
+      "name": "LineageRef",
+      "kind": "sequence",
+      "fields": [
+        { "name": "id", "type": "Byte32" },
+        { "name": "selector", "type": "LineageSelector" }
+      ]
+    },
+    {
+      "name": "LineageVersionBounds",
+      "kind": "sequence",
+      "fields": [
+        { "name": "min_version", "type": "CompactUint64" },
+        { "name": "max_version", "type": "CompactUint64" }
+      ]
+    },
+    {
+      "name": "LineageVersionBoundsOpt",
+      "kind": "optional",
+      "item": "LineageVersionBounds"
+    },
+    {
+      "name": "LineageTarget",
+      "kind": "flagged",
+      "flag_bytes": 1,
+      "fields": [
+        { "name": "reference", "type": "LineageRef" },
+        { "name": "min_capacity", "type": "CompactUint64" },
+        { "name": "latest_bounds", "type": "LineageVersionBoundsOpt", "bit": 0 }
+      ]
+    },
+    {
+      "name": "LineageTargetVec",
+      "kind": "dense_vector",
+      "item": "LineageTarget"
+    },
+    {
+      "name": "LineageCommand",
+      "kind": "sequence",
+      "fields": [
+        { "name": "targets", "type": "LineageTargetVec" },
+        { "name": "executor", "type": "Byte32" },
+        { "name": "executor_dep", "type": "OutPoint" },
+        { "name": "executor_cycles", "type": "CompactUint64" },
+        { "name": "validation_cycles", "type": "CompactUint64" },
+        { "name": "fee", "type": "CompactUint64" },
+        { "name": "payload", "type": "Bytes" }
+      ]
+    },
+    {
+      "name": "LineageCommandOpt",
+      "kind": "optional",
+      "item": "LineageCommand"
+    },
+    {
+      "name": "KeeperTriggerKind",
+      "kind": "fixed",
+      "size": 1,
+      "allowed_values": [0, 1]
+    },
+    {
+      "name": "KeeperTrigger",
+      "kind": "struct",
+      "fields": [
+        { "name": "kind", "type": "KeeperTriggerKind" },
+        { "name": "value", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "KeeperRetry",
+      "kind": "struct",
+      "fields": [
+        { "name": "max_attempts", "type": "byte" },
+        { "name": "delay_blocks", "type": "Uint16" }
+      ]
+    },
+    {
+      "name": "KeeperRetryOpt",
+      "kind": "optional",
+      "item": "KeeperRetry"
+    },
+    {
+      "name": "KeeperSchedule",
+      "kind": "flagged",
+      "flag_bytes": 1,
+      "fields": [
+        { "name": "trigger", "type": "KeeperTrigger" },
+        { "name": "retry", "type": "KeeperRetryOpt", "bit": 0 }
+      ]
+    },
+    {
+      "name": "KeeperScheduleOpt",
+      "kind": "optional",
+      "item": "KeeperSchedule"
+    },
+    {
+      "name": "KeeperAgendaEntry",
+      "kind": "struct",
+      "fields": [
+        { "name": "trigger", "type": "KeeperTrigger" },
+        { "name": "eligible_height", "type": "Uint64" },
+        { "name": "valid_before_height", "type": "Uint64" },
+        { "name": "fee_input", "type": "OutPoint" },
+        { "name": "attempts_left", "type": "byte" }
+      ]
+    },
+    {
+      "name": "KeeperAgenda",
+      "kind": "dense_vector",
+      "item": "KeeperAgendaEntry"
+    },
+    {
+      "name": "KeeperActionKind",
+      "kind": "fixed",
+      "size": 1,
+      "allowed_values": [0, 1]
+    },
+    {
+      "name": "KeeperAction",
+      "kind": "sequence",
+      "fields": [
+        { "name": "kind", "type": "KeeperActionKind" },
+        { "name": "payload", "type": "Bytes" }
+      ]
+    },
+    {
+      "name": "KeeperActionOpt",
+      "kind": "optional",
+      "item": "KeeperAction"
+    },
+    {
+      "name": "KeeperQueue",
+      "kind": "dense_vector",
+      "item": "Bytes"
+    },
+    {
+      "name": "LineageBatchMembers",
+      "kind": "dense_vector",
+      "item": "Bytes"
+    },
+    {
+      "name": "LineageBatchPlanOpt",
+      "kind": "optional",
+      "item": "Byte32"
+    },
+    {
+      "name": "LineageIntent",
+      "kind": "flagged",
+      "flag_bytes": 1,
+      "fields": [
+        { "name": "actors", "type": "Byte32Vec" },
+        { "name": "max_fee", "type": "CompactUint64" },
+        { "name": "batch", "type": "LineageBatchPlanOpt", "bit": 0 }
+      ]
+    },
+    {
+      "name": "LineageIntentOpt",
+      "kind": "optional",
+      "item": "LineageIntent"
+    },
+    {
+      "name": "RawTransaction",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "cell_deps",
+          "type": "CellDepVec"
+        },
+        {
+          "name": "header_deps",
+          "type": "Byte32Vec",
+          "bit": 0
+        },
+        {
+          "name": "inputs",
+          "type": "CellInputVec"
+        },
+        {
+          "name": "outputs",
+          "type": "CellVec"
+        },
+        {
+          "name": "protocol",
+          "type": "ProtocolOperationOpt",
+          "bit": 1
+        },
+        {
+          "name": "valid_before_height",
+          "type": "Uint64Opt",
+          "bit": 2
+        },
+        {
+          "name": "messages",
+          "type": "GroupMessageVec",
+          "bit": 3
+        },
+        {
+          "name": "lineage_command",
+          "type": "LineageCommandOpt",
+          "bit": 4
+        },
+        {
+          "name": "keeper_schedule",
+          "type": "KeeperScheduleOpt",
+          "bit": 5
+        },
+        {
+          "name": "keeper",
+          "type": "KeeperActionOpt",
+          "bit": 6
+        },
+        {
+          "name": "lineage_intent",
+          "type": "LineageIntentOpt",
+          "bit": 7
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "GroupWitness",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "group_index",
+          "type": "Uint16"
+        },
+        {
+          "name": "proof_data",
+          "type": "Bytes",
+          "bit": 0
+        },
+        {
+          "name": "seal",
+          "type": "Bytes",
+          "bit": 1
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "GroupWitnessVec",
+      "kind": "dense_vector",
+      "item": "GroupWitness"
+    },
+    {
+      "name": "Transaction",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "raw",
+          "type": "RawTransaction"
+        },
+        {
+          "name": "witnesses",
+          "type": "GroupWitnessVec"
+        },
+        {
+          "name": "certificate",
+          "type": "CertificateOpt",
+          "bit": 0
+        },
+        {
+          "name": "lineage_seals",
+          "type": "Bytes",
+          "bit": 1
+        },
+        {
+          "name": "l1_reference_certificate",
+          "type": "CertificateOpt",
+          "bit": 2
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "HeaderContext",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "height",
+          "type": "Uint64"
+        },
+        {
+          "name": "timestamp_ms",
+          "type": "Uint64"
+        },
+        {
+          "name": "parent",
+          "type": "Byte32"
+        },
+        {
+          "name": "transaction_root",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "StateCommitment",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "cell_root",
+          "type": "Byte32"
+        },
+        {
+          "name": "system_root",
+          "type": "Byte32"
+        },
+        {
+          "name": "history_root",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "Header",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "context",
+          "type": "HeaderContext"
+        },
+        {
+          "name": "state",
+          "type": "StateCommitment"
+        },
+        {
+          "name": "receipt_root",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "Receipt",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "fee",
+          "type": "CompactUint64"
+        },
+        {
+          "name": "cycles",
+          "type": "CompactUint64"
+        },
+        {
+          "name": "protocol_result",
+          "type": "Bytes",
+          "bit": 0
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "ScriptAddress",
+      "kind": "fixed",
+      "size": 1,
+      "allowed_values": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "ScriptIndex",
+      "kind": "uleb",
+      "bits": 16
+    },
+    {
+      "name": "ScriptIndexVec",
+      "kind": "dense_vector",
+      "item": "ScriptIndex"
+    },
+    {
+      "name": "IndexedOutput",
+      "kind": "flagged",
+      "flag_bytes": 1,
+      "fields": [
+        {
+          "name": "capacity",
+          "type": "Uint64"
+        },
+        {
+          "name": "lock",
+          "type": "ScriptIndex"
+        },
+        {
+          "name": "type_scripts",
+          "type": "ScriptIndexVec",
+          "bit": 0
+        },
+        {
+          "name": "data",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "IndexedOutputVec",
+      "kind": "dense_vector",
+      "item": "IndexedOutput"
+    },
+    {
+      "name": "IndexedRawTransaction",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "cell_deps",
+          "type": "CellDepVec"
+        },
+        {
+          "name": "header_deps",
+          "type": "Byte32Vec",
+          "bit": 0
+        },
+        {
+          "name": "inputs",
+          "type": "CellInputVec"
+        },
+        {
+          "name": "scripts",
+          "type": "ScriptVec"
+        },
+        {
+          "name": "outputs",
+          "type": "IndexedOutputVec"
+        },
+        {
+          "name": "protocol",
+          "type": "ProtocolOperationOpt",
+          "bit": 1
+        },
+        {
+          "name": "valid_before_height",
+          "type": "Uint64Opt",
+          "bit": 2
+        },
+        {
+          "name": "messages",
+          "type": "GroupMessageVec",
+          "bit": 3
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "IndexedTransaction",
+      "kind": "flagged",
+      "fields": [
+        {
+          "name": "raw",
+          "type": "IndexedRawTransaction"
+        },
+        {
+          "name": "witnesses",
+          "type": "GroupWitnessVec"
+        },
+        {
+          "name": "certificate",
+          "type": "CertificateOpt",
+          "bit": 0
+        }
+      ],
+      "flag_bytes": 1
+    },
+    {
+      "name": "CompactUint64",
+      "kind": "uleb",
+      "bits": 64
+    },
+    {
+      "name": "GroupAction",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "Uint16"
+        },
+        {
+          "name": "data",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "GroupActionVec",
+      "kind": "dense_vector",
+      "item": "GroupAction"
+    },
+    {
+      "name": "GroupMessage",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "group_index",
+          "type": "Uint16"
+        },
+        {
+          "name": "actions",
+          "type": "GroupActionVec"
+        }
+      ]
+    },
+    {
+      "name": "GroupMessageVec",
+      "kind": "dense_vector",
+      "item": "GroupMessage"
+    },
+    {
+      "name": "CompactUint32",
+      "kind": "uleb",
+      "bits": 32
+    },
+    {
+      "name": "ExecutionProof",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "position",
+          "type": "CompactUint32"
+        },
+        {
+          "name": "count",
+          "type": "CompactUint32"
+        },
+        {
+          "name": "transaction_siblings",
+          "type": "Byte32Vec"
+        },
+        {
+          "name": "receipt_siblings",
+          "type": "Byte32Vec"
+        }
+      ]
+    },
+    {
+      "name": "PatriciaPath",
+      "kind": "dense_vector",
+      "item": "Bytes"
+    },
+    {
+      "name": "BridgeBacking",
+      "kind": "sequence",
+      "fields": [
+        { "name": "liquid", "type": "CompactUint64" },
+        { "name": "circulating", "type": "CompactUint64" },
+        { "name": "pending", "type": "CompactUint64" },
+        { "name": "accrued_stake_rewards", "type": "CompactUint64" }
+      ]
+    },
+    {
+      "name": "VaultRevenueEntry",
+      "kind": "sequence",
+      "fields": [
+        { "name": "lane", "type": "Byte32" },
+        { "name": "attributed", "type": "CompactUint64" }
+      ]
+    },
+    {
+      "name": "VaultRevenue",
+      "kind": "dense_vector",
+      "item": "VaultRevenueEntry"
+    },
+    {
+      "name": "FeePayout",
+      "kind": "sequence",
+      "fields": [
+        { "name": "queued", "type": "CompactUint64" },
+        { "name": "paid", "type": "CompactUint64" }
+      ]
+    },
+    {
+      "name": "FeeFundDestination",
+      "kind": "sequence",
+      "fields": [
+        { "name": "basis_points", "type": "Uint16" },
+        { "name": "recipient", "type": "Bytes" }
+      ]
+    },
+    {
+      "name": "FeeFundPolicy",
+      "kind": "sequence",
+      "fields": [
+        { "name": "lane", "type": "Byte32" },
+        { "name": "validators", "type": "FeeFundDestination" },
+        { "name": "development", "type": "FeeFundDestination" },
+        { "name": "ecosystem", "type": "FeeFundDestination" },
+        { "name": "pow", "type": "FeeFundDestination" }
+      ]
+    },
+    {
+      "name": "FeePayouts",
+      "kind": "sequence",
+      "fields": [
+        { "name": "validators", "type": "FeePayout" },
+        { "name": "development", "type": "FeePayout" },
+        { "name": "ecosystem", "type": "FeePayout" },
+        { "name": "pow", "type": "FeePayout" }
+      ]
+    },
+    {
+      "name": "BridgeLane",
+      "kind": "sequence",
+      "fields": [
+        { "name": "vault", "type": "OutPoint" },
+        { "name": "next_nonce", "type": "CompactUint64" },
+        { "name": "next_request", "type": "CompactUint64" },
+        { "name": "capacity", "type": "CompactUint64" },
+        { "name": "reserved_capacity", "type": "CompactUint64" },
+        { "name": "units", "type": "Uint128" },
+        { "name": "reserved_units", "type": "Uint128" }
+      ]
+    },
+    {
+      "name": "LineageHead",
+      "kind": "sequence",
+      "fields": [
+        { "name": "out_point", "type": "OutPoint" },
+        { "name": "version", "type": "CompactUint64" },
+        { "name": "executor", "type": "Byte32" }
+      ]
+    },
+    {
+      "name": "SnapshotRecordKey",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "namespace",
+          "type": "byte"
+        },
+        {
+          "name": "key",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "SnapshotRecord",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "location",
+          "type": "SnapshotRecordKey"
+        },
+        {
+          "name": "value",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "SnapshotRecordVec",
+      "kind": "dense_vector",
+      "item": "SnapshotRecord"
+    },
+    {
+      "name": "SnapshotHeaderVec",
+      "kind": "dense_vector",
+      "item": "Header"
+    },
+    {
+      "name": "StateSnapshot",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "header",
+          "type": "Header"
+        },
+        {
+          "name": "frontier",
+          "type": "Bytes"
+        },
+        {
+          "name": "headers",
+          "type": "SnapshotHeaderVec"
+        },
+        {
+          "name": "records",
+          "type": "SnapshotRecordVec"
+        }
+      ]
+    },
+    {
+      "name": "HistoricalHeaderProof",
+      "kind": "sequence",
+      "fields": [
+        { "name": "header", "type": "Header" },
+        { "name": "frontier", "type": "Bytes" },
+        { "name": "siblings", "type": "Byte32Vec" }
+      ]
+    },
+    {
+      "name": "DelegationIdentity",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "registry",
+          "type": "Byte32"
+        },
+        {
+          "name": "validator",
+          "type": "Byte32"
+        },
+        {
+          "name": "owner",
+          "type": "Byte32"
+        },
+        {
+          "name": "nonce",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "StakePrincipalProof",
+      "kind": "sequence",
+      "fields": [
+        {
+          "name": "identity",
+          "type": "DelegationIdentity"
+        },
+        {
+          "name": "principal",
+          "type": "Uint64"
+        },
+        {
+          "name": "path",
+          "type": "Bytes"
+        }
+      ]
+    },
+    {
+      "name": "EpochRewards",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "epoch",
+          "type": "Uint64"
+        },
+        {
+          "name": "start_height",
+          "type": "Uint64"
+        },
+        {
+          "name": "end_height",
+          "type": "Uint64"
+        },
+        {
+          "name": "start_fees",
+          "type": "Uint64"
+        },
+        {
+          "name": "end_fees",
+          "type": "Uint64"
+        },
+        {
+          "name": "budget",
+          "type": "Uint64"
+        },
+        {
+          "name": "registry",
+          "type": "Byte32"
+        },
+        {
+          "name": "registry_commitment",
+          "type": "Byte32"
+        },
+        {
+          "name": "committee_commitment",
+          "type": "Byte32"
+        }
+      ]
+    },
+    {
+      "name": "StakeMember",
+      "kind": "struct",
+      "fields": [
+        { "name": "key", "type": "Byte32" },
+        { "name": "power", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "AcceptedStakePrefix",
+      "kind": "struct",
+      "fields": [
+        { "name": "epoch", "type": "Uint64" },
+        { "name": "height", "type": "Uint64" },
+        { "name": "hash", "type": "Byte32" },
+        { "name": "sequence", "type": "Uint64" },
+        { "name": "commitment", "type": "Byte32" }
+      ]
+    },
+    {
+      "name": "AdoptedL1Anchor",
+      "kind": "struct",
+      "fields": [
+        { "name": "anchor", "type": "L1Anchor" },
+        { "name": "adopted_at", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "ControlBudget",
+      "kind": "struct",
+      "fields": [
+        { "name": "operations", "type": "Uint32" },
+        { "name": "bytes", "type": "Uint64" },
+        { "name": "signatures", "type": "Uint32" }
+      ]
+    },
+    {
+      "name": "BridgeRecipientTemplate",
+      "kind": "struct",
+      "fields": [
+        { "name": "code_hash", "type": "Byte32" },
+        { "name": "hash_type", "type": "byte" },
+        { "name": "args_len", "type": "Uint32" }
+      ]
+    },
+    {
+      "name": "BridgeRecipientTemplates",
+      "kind": "dense_vector",
+      "item": "BridgeRecipientTemplate"
+    },
+    {
+      "name": "StakeMembers",
+      "kind": "dense_vector",
+      "item": "StakeMember"
+    },
+    {
+      "name": "ReservedLockScripts",
+      "kind": "dense_vector",
+      "item": "Bytes"
+    },
+    {
+      "name": "BridgeGenesisConfig",
+      "kind": "sequence",
+      "fields": [
+        { "name": "l1_genesis", "type": "Byte32" },
+        { "name": "guardian_generation", "type": "Byte32" },
+        { "name": "wrapped_code", "type": "Byte32" },
+        { "name": "burn_code", "type": "Byte32" },
+        { "name": "mint", "type": "ControlBudget" },
+        { "name": "settlement", "type": "ControlBudget" },
+        { "name": "anchor", "type": "ControlBudget" },
+        { "name": "confirmations", "type": "Uint64" },
+        { "name": "deposits_per_block", "type": "Uint32" },
+        { "name": "guardians", "type": "StakeMembers" },
+        { "name": "lanes", "type": "Byte32Vec" },
+        { "name": "recipients", "type": "BridgeRecipientTemplates" },
+        { "name": "reserved", "type": "ReservedLockScripts" }
+      ]
+    },
+    {
+      "name": "StakeGenesisParameters",
+      "kind": "struct",
+      "fields": [
+        { "name": "minimum_bond", "type": "Uint64" },
+        { "name": "shannons_per_power", "type": "Uint64" },
+        { "name": "max_validators", "type": "Uint64" },
+        { "name": "max_total_power", "type": "Uint64" },
+        { "name": "blocks_per_epoch", "type": "Uint64" },
+        { "name": "signing_window", "type": "Uint64" },
+        { "name": "limit_bytes", "type": "Uint64" },
+        { "name": "limit_operations", "type": "Uint64" },
+        { "name": "limit_signatures", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "KeeperHeightPolicy",
+      "kind": "struct",
+      "fields": [
+        { "name": "max_delay", "type": "Uint16" },
+        { "name": "per_height", "type": "Uint16" },
+        { "name": "reservation_fee", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "KeeperTimePolicy",
+      "kind": "struct",
+      "fields": [
+        { "name": "per_height", "type": "Uint16" },
+        { "name": "max_delay_ms", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "GenesisLimits",
+      "kind": "struct",
+      "fields": [
+        { "name": "transaction_count", "type": "Uint64" },
+        { "name": "transaction_bytes", "type": "Uint64" },
+        { "name": "transaction_cycles", "type": "Uint64" },
+        { "name": "block_cycles", "type": "Uint64" },
+        { "name": "cell_reads", "type": "Uint64" },
+        { "name": "cell_read_bytes", "type": "Uint64" },
+        { "name": "cell_write_bytes", "type": "Uint64" },
+        { "name": "header_dep_age", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "GenesisFeeRates",
+      "kind": "struct",
+      "fields": [
+        { "name": "scale", "type": "Uint64" },
+        { "name": "encoded_byte", "type": "Uint64" },
+        { "name": "cycle", "type": "Uint64" },
+        { "name": "cell_read", "type": "Uint64" },
+        { "name": "cell_read_byte", "type": "Uint64" },
+        { "name": "cell_write_byte", "type": "Uint64" },
+        { "name": "cell_delete", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "NetworkParameters",
+      "kind": "struct",
+      "fields": [
+        { "name": "limits", "type": "GenesisLimits" },
+        { "name": "fees", "type": "GenesisFeeRates" },
+        { "name": "bond_per_byte", "type": "Uint64" },
+        { "name": "state_overhead", "type": "Uint64" },
+        { "name": "chain_id_len", "type": "byte" }
+      ]
+    },
+    {
+      "name": "StakeRegistryHeader",
+      "kind": "struct",
+      "fields": [
+        { "name": "network", "type": "Byte32" },
+        { "name": "sequence", "type": "Uint64" },
+        { "name": "generation", "type": "Byte32" },
+        { "name": "retired_root", "type": "Byte32" },
+        { "name": "members", "type": "Uint16" }
+      ]
+    },
+    {
+      "name": "StakeSnapshotStatementPrefix",
+      "kind": "struct",
+      "fields": [
+        { "name": "network", "type": "Byte32" },
+        { "name": "ckb_genesis", "type": "Byte32" },
+        { "name": "registry_id", "type": "Byte32" },
+        { "name": "generation", "type": "Byte32" },
+        { "name": "target_epoch", "type": "Uint64" },
+        { "name": "registry_height", "type": "Uint64" },
+        { "name": "registry_hash", "type": "Byte32" },
+        { "name": "registry_sequence", "type": "Uint64" },
+        { "name": "registry_commitment", "type": "Byte32" },
+        { "name": "has_parent", "type": "byte" }
+      ]
+    },
+    {
+      "name": "StakeRegistryEntry",
+      "kind": "struct",
+      "fields": [
+        { "name": "validator", "type": "Byte32" },
+        { "name": "bonded", "type": "Uint64" },
+        { "name": "activated", "type": "Uint64" },
+        { "name": "has_exit", "type": "byte" },
+        { "name": "exit_epoch", "type": "Uint64" },
+        { "name": "fault_height", "type": "Uint64" },
+        { "name": "first_active", "type": "Uint64" },
+        { "name": "first_inactive", "type": "Uint64" },
+        { "name": "stake_cell", "type": "Byte32" },
+        { "name": "delegated", "type": "Uint64" },
+        { "name": "unbonding", "type": "Uint64" },
+        { "name": "delegation_root", "type": "Byte32" },
+        { "name": "commission_bps", "type": "Uint16" },
+        { "name": "fault_start", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "KeeperCommandKey",
+      "kind": "struct",
+      "fields": [
+        { "name": "trigger", "type": "KeeperTrigger" },
+        { "name": "fee", "type": "OutPoint" },
+        { "name": "command", "type": "Byte32" }
+      ]
+    },
+    {
+      "name": "KeeperReservation",
+      "kind": "struct",
+      "fields": [
+        { "name": "command", "type": "KeeperCommandKey" },
+        { "name": "in_agenda", "type": "byte" }
+      ]
+    },
+    {
+      "name": "RegistryApplicationRecord",
+      "kind": "struct",
+      "fields": [
+        { "name": "previous_sequence", "type": "Uint64" },
+        { "name": "effective_height", "type": "Uint64" },
+        { "name": "anchor", "type": "L1Anchor" }
+      ]
+    },
+    {
+      "name": "WithdrawalReceiptPrefix",
+      "kind": "struct",
+      "fields": [
+        { "name": "lane", "type": "Byte32" },
+        { "name": "nonce", "type": "Uint64" },
+        { "name": "transaction", "type": "Byte32" },
+        { "name": "index", "type": "Uint32" },
+        { "name": "capacity", "type": "Uint64" },
+        { "name": "units", "type": "Uint128" }
+      ]
+    },
+    {
+      "name": "CommitteePosition",
+      "kind": "struct",
+      "fields": [
+        { "name": "epoch", "type": "Uint64" },
+        { "name": "activation_height", "type": "Uint64" }
+      ]
+    },
+    {
+      "name": "IntercellEnvelope",
+      "kind": "struct",
+      "fields": [
+        { "name": "source", "type": "Byte32" },
+        { "name": "destination", "type": "Byte32" },
+        { "name": "sender", "type": "Byte32" },
+        { "name": "receiver", "type": "Byte32" },
+        { "name": "nonce", "type": "Uint64" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3940 @@
+//! Atomic persistence for the native ledger. Both state trees share the same
+//! column family and commit batch as the header, execution data, and MMR peaks.
+
+use std::{
+    borrow::Borrow,
+    collections::{BTreeMap, BTreeSet, HashMap},
+    num::NonZeroUsize,
+    ops::Range,
+    path::Path,
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, ensure};
+use ckb_db::internal::{
+    BlockBasedOptions, Cache, DB, DBVector, Options, ReadOptions, WriteBatch, WriteOptions, prelude::*,
+};
+use ckb_types::{
+    packed::{Byte32, OutPoint},
+    prelude::*,
+};
+use rayon::prelude::*;
+use stem_ledger::{
+    BlockContext, CapacityPolicy, Cell, LiveCell, Origin, ResolvedTransaction, Transaction,
+    block::{Header, HeaderContext, Receipt, StateCommitment},
+    history::History,
+    patricia::{Key, Namespace, Patricia, Proof},
+    proof::Tree,
+    protocol::{Operation, l1_reference::VerifiedL1References},
+    record,
+};
+use stem_stake::jolteon::{COMMITTEE_RECORD, CommitteeChange};
+use stem_vm::VerificationCache;
+
+mod bridge;
+mod cell_query;
+pub(crate) use cell_query::{WalletFilter, WalletReader};
+pub use cell_query::{CellPage, ScriptQuery, find_cells};
+mod history_index;
+pub use history_index::HistoryIndex;
+mod keeper;
+pub use keeper::{KeeperPolicy, KeeperTimePolicy};
+mod lineage;
+pub use stem_ledger::lineage::LineageProof;
+mod live_index;
+pub use live_index::LiveCellIndexStatus;
+use live_index::IndexView;
+mod node_index;
+pub use node_index::CellNodeIndexStatus;
+use node_index::NodeIndex;
+mod node_storage;
+mod staking;
+mod state_snapshot;
+mod storage_metrics;
+mod wallet_execution;
+mod wallet_history;
+pub use storage_metrics::StorageSample;
+use storage_metrics::{BatchBytes, Purpose, StorageMetrics};
+#[cfg(all(test, feature = "jolteon-proposal-pipeline"))]
+#[path = "../contracts/test_support.rs"]
+mod test_contract;
+
+use bridge::{Bridge, BridgeChanges, StagedBridge};
+pub use bridge::{BridgeGenesis, LaneGenesis, RecipientLock, lane_id};
+use staking::{StagedStake, StakeInputs, Staking};
+pub use staking::{StakeGenesis, stake_registry_policy};
+pub use state_snapshot::SnapshotReader;
+pub use stem_ledger::snapshot::StateSnapshot;
+pub use stem_ledger::protocol::{FeeFundDestination, FeeFundPolicy};
+
+use stem_ledger::light::EXTINGUISHED_FEES_KEY as FEE_KEY;
+
+const MARKER: &[u8] = b"\0stem/native-spec";
+const STORAGE_LAYOUT: &[u8] = b"Stem Patricia prefix storage\0";
+const TIP: &[u8] = b"\0stem/tip";
+const HISTORY: &[u8] = b"\0stem/history";
+const EXECUTION: u8 = b'e';
+const HEADER: u8 = b'h';
+const HEADER_ID: u8 = b'i';
+const STATE_NODE: u8 = b'n';
+const STATE_RECORD: u8 = b's';
+const MAX_CELL_PROOF_BATCH: usize = 1024;
+pub(crate) const JOLTEON_CYCLE_SCAN_LIMIT: Option<u64> =
+    if cfg!(feature = "jolteon-bounded-cycle-scan") {
+        Some(64)
+    } else {
+        None
+    };
+#[derive(Debug)]
+pub(crate) struct StateReadFault;
+
+#[derive(Debug)]
+struct MissingLiveCell(OutPoint);
+
+#[derive(Debug)]
+struct BlockVmBudgetExceeded;
+
+impl std::fmt::Display for BlockVmBudgetExceeded {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("remaining block VM budget exceeded")
+    }
+}
+
+impl std::fmt::Display for MissingLiveCell {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("input or dependency is not a Live Cell")
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct ProposalScan {
+    pub inspected: u64,
+    pub selected: u64,
+    /// Time spent selecting and staging the provisional proposal.
+    pub selection_us: u64,
+    /// Explicit inputs rejected because a speculative ancestor consumed them.
+    pub spent_in_parent: u64,
+    pub spent_in_parent_us: u64,
+    /// Explicit inputs rejected after an earlier action in this proposal consumed them.
+    pub spent_in_proposal: u64,
+    pub block_cycle_rejections: u64,
+    pub block_cycle_rejection_us: u64,
+    pub cycle_scan_stops: u64,
+    /// Capped age-priority prefix offered to the proposal builder.
+    pub priority_candidates: u64,
+    /// Number of proposal plans whose age-priority prefix reached the cap.
+    pub priority_at_limit: u64,
+    pub priority_inspected: u64,
+    pub priority_selected: u64,
+    pub priority_spent_in_parent: u64,
+    pub priority_spent_in_proposal: u64,
+    pub priority_cycle_rejections: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct LineageSchedule {
+    pub access_analysis_us: u64,
+    pub parallel_materialize_us: u64,
+    pub parallel_waves: u64,
+    pub parallel_commands: u64,
+    pub serial_commands: u64,
+}
+
+impl LineageSchedule {
+    pub(crate) fn record(&mut self, other: Self) {
+        self.access_analysis_us = self.access_analysis_us.saturating_add(other.access_analysis_us);
+        self.parallel_materialize_us = self
+            .parallel_materialize_us
+            .saturating_add(other.parallel_materialize_us);
+        self.parallel_waves = self.parallel_waves.saturating_add(other.parallel_waves);
+        self.parallel_commands = self.parallel_commands.saturating_add(other.parallel_commands);
+        self.serial_commands = self.serial_commands.saturating_add(other.serial_commands);
+    }
+}
+
+impl ProposalScan {
+    pub(crate) fn record(&mut self, scan: Self) {
+        self.inspected = self.inspected.saturating_add(scan.inspected);
+        self.selected = self.selected.saturating_add(scan.selected);
+        self.selection_us = self.selection_us.saturating_add(scan.selection_us);
+        self.spent_in_parent = self.spent_in_parent.saturating_add(scan.spent_in_parent);
+        self.spent_in_parent_us = self.spent_in_parent_us.saturating_add(scan.spent_in_parent_us);
+        self.spent_in_proposal = self.spent_in_proposal.saturating_add(scan.spent_in_proposal);
+        self.block_cycle_rejections = self
+            .block_cycle_rejections
+            .saturating_add(scan.block_cycle_rejections);
+        self.block_cycle_rejection_us = self
+            .block_cycle_rejection_us
+            .saturating_add(scan.block_cycle_rejection_us);
+        self.cycle_scan_stops = self.cycle_scan_stops.saturating_add(scan.cycle_scan_stops);
+        self.priority_candidates = self.priority_candidates.saturating_add(scan.priority_candidates);
+        self.priority_at_limit = self.priority_at_limit.saturating_add(scan.priority_at_limit);
+        self.priority_inspected = self.priority_inspected.saturating_add(scan.priority_inspected);
+        self.priority_selected = self.priority_selected.saturating_add(scan.priority_selected);
+        self.priority_spent_in_parent = self.priority_spent_in_parent.saturating_add(scan.priority_spent_in_parent);
+        self.priority_spent_in_proposal = self.priority_spent_in_proposal.saturating_add(scan.priority_spent_in_proposal);
+        self.priority_cycle_rejections = self.priority_cycle_rejections.saturating_add(scan.priority_cycle_rejections);
+    }
+}
+
+impl std::fmt::Display for StateReadFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("cannot read committed Stem state")
+    }
+}
+
+impl std::error::Error for StateReadFault {}
+
+const PARAMETER_KEY: &[u8] = b"genesis/network-parameters";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    pub transaction_count: u32,
+    pub transaction_bytes: u64,
+    pub transaction_cycles: u64,
+    pub block_cycles: u64,
+    pub cell_reads: u64,
+    pub cell_read_bytes: u64,
+    pub cell_write_bytes: u64,
+    pub header_dep_age: u64,
+}
+
+impl Limits {
+    fn encode(self) -> Vec<u8> {
+        [
+            u64::from(self.transaction_count),
+            self.transaction_bytes,
+            self.transaction_cycles,
+            self.block_cycles,
+            self.cell_reads,
+            self.cell_read_bytes,
+            self.cell_write_bytes,
+            self.header_dep_age,
+        ]
+        .into_iter()
+        .flat_map(u64::to_le_bytes)
+        .collect()
+    }
+}
+
+/// Millionths of a shannon per deterministic unit of transaction work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceFees {
+    pub encoded_byte_microshannons: u64,
+    pub cycle_microshannons: u64,
+    pub cell_read_microshannons: u64,
+    pub cell_read_byte_microshannons: u64,
+    pub cell_write_byte_microshannons: u64,
+    pub cell_delete_microshannons: u64,
+}
+
+impl ResourceFees {
+    pub const MICROSHANNONS_PER_SHANNON: u64 = 1_000_000;
+
+    fn encode(self) -> [u8; 56] {
+        let mut bytes = [0; 56];
+        for (out, price) in bytes.chunks_exact_mut(8).zip([
+            Self::MICROSHANNONS_PER_SHANNON,
+            self.encoded_byte_microshannons,
+            self.cycle_microshannons,
+            self.cell_read_microshannons,
+            self.cell_read_byte_microshannons,
+            self.cell_write_byte_microshannons,
+            self.cell_delete_microshannons,
+        ]) {
+            out.copy_from_slice(&price.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn cycle_budget(
+        self,
+        resolved: &ResolvedTransaction,
+        encoded_bytes: u64,
+        reads: u64,
+        read_bytes: u64,
+        write_bytes: u64,
+        reserved_fee: u64,
+    ) -> Result<u64> {
+        let fixed = [
+            (self.encoded_byte_microshannons, encoded_bytes),
+            (self.cell_read_microshannons, reads),
+            (self.cell_read_byte_microshannons, read_bytes),
+            (self.cell_write_byte_microshannons, write_bytes),
+            (
+                self.cell_delete_microshannons,
+                resolved.inputs().len() as u64,
+            ),
+        ]
+        .into_iter()
+        .try_fold(0u128, |sum, (price, units)| {
+            sum.checked_add(u128::from(price) * u128::from(units))
+                .context("resource fee overflow")
+        })?;
+        let available = resolved
+            .fee()
+            .checked_sub(reserved_fee)
+            .context("insufficient fee for transaction resources")?;
+        let cycle_balance = (u128::from(available) * u128::from(Self::MICROSHANNONS_PER_SHANNON))
+            .checked_sub(fixed)
+            .context("insufficient fee for transaction resources")?;
+        let cycles = cycle_balance.checked_div(u128::from(self.cycle_microshannons));
+        Ok(cycles.map_or(u64::MAX, |cycles| u64::try_from(cycles).unwrap_or(u64::MAX)))
+    }
+}
+
+pub struct Spec {
+    pub vm_crypto_v1: bool,
+    pub chain_id: String,
+    pub development_validators: Vec<([u8; 32], i64)>,
+    pub stake: Option<StakeGenesis>,
+    pub bridge: Option<BridgeGenesis>,
+    pub lineage_type: Option<Byte32>,
+    pub keeper: Option<KeeperPolicy>,
+    pub network: Byte32,
+    pub genesis_time_ms: u64,
+    pub capacity: CapacityPolicy,
+    pub limits: Limits,
+    pub fees: ResourceFees,
+    /// Explicit research-network fixture allocations and reference programs.
+    pub development_cells: Vec<(OutPoint, Cell)>,
+}
+
+impl Spec {
+    pub fn validate_l1_policies(&self) -> Result<()> {
+        use ckb_types::core::ScriptHashType;
+        use stem_stake::finality::VaultPolicy;
+
+        let stake = self
+            .stake
+            .as_ref()
+            .map(|genesis| {
+                let policy = stake_registry_policy(&genesis.registry_type)?;
+                let domain = &genesis.statement.domain;
+                ensure!(
+                    policy.registry_id == domain.registry_id
+                        && policy.network_id == domain.stem_network_id
+                        && policy.ckb_genesis == domain.ckb_genesis,
+                    "Stake Registry Type Script differs from the guardian-authenticated domain"
+                );
+                ensure!(
+                    self.network.as_slice() == policy.network_id
+                        && self.chain_id == policy.chain_id
+                        && genesis.config.minimum_bond == policy.minimum_bond
+                        && genesis.config.blocks_per_epoch == policy.blocks_per_epoch,
+                    "Stem and CKB Stake Registry policies differ"
+                );
+                Ok(policy)
+            })
+            .transpose()?;
+        if let Some(bridge) = &self.bridge {
+            let mut checkpoint = stake.as_ref().map(|policy| policy.checkpoint);
+            for lane in &bridge.lanes {
+                ensure!(
+                    ScriptHashType::try_from(lane.vault_type.hash_type())? == ScriptHashType::Data2
+                        && lane.vault_type.code_hash() != Byte32::default(),
+                    "bridge vault requires a Data2 Type Script"
+                );
+                let policy = VaultPolicy::decode(&lane.vault_type.args().raw_data())?;
+                ensure!(
+                    self.network.as_slice() == policy.network
+                        && bridge.l1_genesis.as_slice() == policy.ckb_genesis
+                        && stake
+                            .as_ref()
+                            .is_none_or(|stake| stake.ckb_genesis == policy.ckb_genesis),
+                    "bridge vault, Stake Registry and Stem must use the same network identities"
+                );
+                ensure!(
+                    *checkpoint.get_or_insert(policy.checkpoint) == policy.checkpoint,
+                    "bridge vaults and Stake Registry must use the same CKB checkpoint"
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Retention {
+    Recent(u64),
+    Archive,
+}
+
+pub struct Store {
+    db: Arc<DB>,
+    read_options: Arc<ReadOptions>,
+    metrics: Option<Arc<StorageMetrics>>,
+    network: Byte32,
+    chain_id: String,
+    genesis_validators: Vec<([u8; 32], i64)>,
+    staking: Option<Arc<Staking>>,
+    stake_inputs: Arc<OnceLock<StakeInputs>>,
+    bridge: Option<Arc<Bridge>>,
+    lineage: Option<Byte32>,
+    keeper: Option<KeeperPolicy>,
+    genesis_id: Byte32,
+    tip: Header,
+    history: History,
+    cells: Patricia,
+    system: Patricia,
+    retention: Retention,
+    capacity: CapacityPolicy,
+    limits: Limits,
+    fees: ResourceFees,
+    cache: Arc<VerificationCache>,
+    branch: Vec<Arc<Prepared>>,
+    live_cache: Arc<Mutex<LiveCache>>,
+    live_index: Option<IndexView>,
+    cell_nodes: Option<Arc<NodeIndex>>,
+}
+
+#[cfg(any(
+    feature = "jolteon-admission-pipeline",
+    feature = "jolteon-candidate-pipeline",
+    feature = "jolteon-proposal-pipeline"
+))]
+pub(crate) struct PinnedView(Store);
+
+#[cfg(any(
+    feature = "jolteon-admission-pipeline",
+    feature = "jolteon-candidate-pipeline",
+    feature = "jolteon-proposal-pipeline"
+))]
+impl PinnedView {
+    #[cfg(feature = "jolteon-admission-pipeline")]
+    pub(crate) fn check(&self, raw: bytes::Bytes) -> Result<Option<Transaction>> {
+        self.with_snapshot(|view| {
+            let tx = Transaction::from_bytes(raw)?;
+            view.check(&tx)?;
+            Ok(tx)
+        })
+    }
+
+    #[cfg(feature = "jolteon-candidate-pipeline")]
+    pub(crate) fn prepare_candidate(
+        &self,
+        branch: &[Arc<Prepared>],
+        raw: &[bytes::Bytes],
+        time: u64,
+        committing: bool,
+    ) -> Result<Option<Prepared>> {
+        self.with_branch_snapshot(branch, committing, |view, branch| {
+            let transactions = raw
+                .iter()
+                .cloned()
+                .map(Transaction::from_bytes)
+                .collect::<Result<Vec<_>>>()?;
+            view.on_branch(branch, |state| state.prepare(&transactions, time, true))
+        })
+    }
+
+    #[cfg(feature = "jolteon-proposal-pipeline")]
+    pub(crate) fn build_proposal(
+        &self,
+        branch: &[Arc<Prepared>],
+        transactions: Vec<Transaction>,
+        time: u64,
+        max_bytes: u64,
+        scan: &mut ProposalScan,
+        committing: bool,
+    ) -> Result<Option<(Vec<Transaction>, Prepared)>> {
+        self.with_branch_snapshot(branch, committing, |view, branch| {
+            view.on_branch(branch, |state| {
+                state.build_proposal_measured(
+                    transactions,
+                    time,
+                    max_bytes,
+                    scan,
+                    JOLTEON_CYCLE_SCAN_LIMIT,
+                )
+            })
+        })
+    }
+
+    #[cfg(any(feature = "jolteon-admission-pipeline", test))]
+    fn with_snapshot<T>(&self, task: impl FnOnce(&Store) -> Result<T>) -> Result<Option<T>> {
+        self.with_branch_snapshot(&[], false, |view, _| task(view))
+    }
+
+    fn with_branch_snapshot<T>(
+        &self,
+        branch: &[Arc<Prepared>],
+        committing: bool,
+        task: impl FnOnce(&Store, &[Arc<Prepared>]) -> Result<T>,
+    ) -> Result<Option<T>> {
+        let snapshot = self.0.db.snapshot();
+        let tip = snapshot
+            .get(TIP)
+            .context(StateReadFault)?
+            .context("missing pinned snapshot tip")
+            .context(StateReadFault)?;
+        let skip = if tip.as_ref() == self.0.tip.encode() {
+            0
+        } else if committing
+            && branch.first().is_some_and(|first| {
+                first.parent == self.0.tip.id(&self.0.network)
+                    && tip.as_ref() == first.header().encode()
+            })
+        {
+            1
+        } else {
+            return Ok(None);
+        };
+        let mut options = ReadOptions::default();
+        options.set_snapshot(&snapshot);
+        let mut view = self.0.read_view(&branch[..skip]);
+        // The accepted prefix is already in the snapshot.
+        view.branch.clear();
+        if skip != 0 && let Some(index) = &mut view.live_index {
+            index.at_header(view.tip.id(&view.network).unpack());
+        }
+        // The private view and its options are dropped before the snapshot.
+        // Its Live Cell cache and committed stake inputs are private to this view.
+        view.read_options = Arc::new(options);
+        task(&view, &branch[skip..]).map(Some)
+    }
+}
+
+#[derive(Default)]
+struct LiveCache {
+    records: HashMap<OutPoint, LiveCell>,
+    bytes: usize,
+}
+
+impl LiveCache {
+    fn insert(&mut self, point: OutPoint, cell: LiveCell) {
+        const MAX_BYTES: usize = 16 * 1024 * 1024;
+        const MAX_ITEMS: usize = 4096;
+        if self.records.contains_key(&point) {
+            return;
+        }
+        let bytes = Self::record_bytes(&cell);
+        if self.bytes + bytes > MAX_BYTES || self.records.len() == MAX_ITEMS {
+            self.clear();
+        }
+        self.bytes += bytes;
+        self.records.insert(point, cell);
+    }
+
+    fn invalidate<'a>(&mut self, points: impl Iterator<Item = &'a OutPoint>) {
+        for point in points {
+            if let Some(cell) = self.records.remove(point) {
+                self.bytes -= Self::record_bytes(&cell);
+            }
+        }
+    }
+
+    fn record_bytes(cell: &LiveCell) -> usize {
+        cell.cell.as_slice().len() + Origin::LEN + OutPoint::TOTAL_SIZE
+    }
+
+    fn clear(&mut self) {
+        self.records.clear();
+        self.bytes = 0;
+    }
+}
+
+type LiveChanges = BTreeMap<OutPoint, Option<LiveCell>>;
+
+pub struct Prepared {
+    parent: Byte32,
+    next: Header,
+    history: History,
+    receipts: Vec<Receipt>,
+    keeper_receipts: usize,
+    validator_updates: Vec<stem_stake::Member>,
+    committee_change: Option<CommitteeChange>,
+    stake_inputs: Arc<OnceLock<StakeInputs>>,
+    live: LiveChanges,
+    batch: Batch,
+    commitments: CommitmentTiming,
+    lineage_schedule: LineageSchedule,
+}
+
+pub(crate) struct CommitmentTiming {
+    pub(crate) total: Duration,
+    pub(crate) cells: Duration,
+    pub(crate) cell_phases: CellCommitmentTiming,
+    pub(crate) system: Duration,
+    pub(crate) execution: Duration,
+}
+
+pub(crate) struct CellCommitmentTiming {
+    pub(crate) keys: Duration,
+    pub(crate) tree: Duration,
+    pub(crate) batch: Duration,
+}
+
+struct Overlay {
+    live: LiveChanges,
+    prefetched_cells: HashMap<OutPoint, Option<LiveCell>>,
+    stake: Option<StagedStake>,
+    bridge: Option<StagedBridge>,
+    lineages: lineage::Heads,
+    keeper: keeper::Stage,
+    wallet_effects: Vec<wallet_history::Effects>,
+}
+
+struct SystemCommitment {
+    root: Byte32,
+    validator_updates: Vec<stem_stake::Member>,
+    committee_change: Option<CommitteeChange>,
+    stake_inputs: Arc<OnceLock<StakeInputs>>,
+}
+
+struct ProposalSelection {
+    transactions: Vec<Transaction>,
+    context: HeaderContext,
+    overlay: Overlay,
+    receipts: Vec<Receipt>,
+    reusable: bool,
+}
+
+#[derive(Default)]
+struct LineageBatchJournal {
+    live: OverlayUndo<OutPoint, LiveCell>,
+    lineages: OverlayUndo<Byte32, stem_ledger::lineage::Head>,
+}
+
+struct OverlayUndo<K, V>(Vec<(K, Option<Option<V>>)>);
+
+impl<K, V> Default for OverlayUndo<K, V> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<K: Clone + Ord, V> OverlayUndo<K, V> {
+    fn write(
+        &mut self,
+        map: &mut BTreeMap<K, Option<V>>,
+        changes: impl IntoIterator<Item = (K, Option<V>)>,
+    ) {
+        for (key, value) in changes {
+            let previous = map.insert(key.clone(), value);
+            self.0.push((key, previous));
+        }
+    }
+
+    fn revert(self, map: &mut BTreeMap<K, Option<V>>) {
+        for (key, previous) in self.0.into_iter().rev() {
+            if let Some(value) = previous {
+                map.insert(key, value);
+            } else {
+                map.remove(&key);
+            }
+        }
+    }
+}
+
+struct LineageBatchMember<'a> {
+    journal: &'a mut LineageBatchJournal,
+    extra_bytes: u64,
+}
+
+impl Prepared {
+    pub fn header(&self) -> &Header {
+        &self.next
+    }
+
+    pub fn receipts(&self) -> &[Receipt] {
+        &self.receipts
+    }
+
+    pub(crate) fn commitment_timing(&self) -> &CommitmentTiming {
+        &self.commitments
+    }
+
+    pub(crate) fn lineage_schedule(&self) -> LineageSchedule {
+        self.lineage_schedule
+    }
+
+    /// CometBFT expects results only for transactions submitted with the proposal.
+    pub fn submitted_receipts(&self) -> &[Receipt] {
+        &self.receipts[self.keeper_receipts..]
+    }
+
+    pub fn validator_updates(&self) -> &[stem_stake::Member] {
+        &self.validator_updates
+    }
+
+    pub(crate) fn committee_change(&self) -> Option<&CommitteeChange> {
+        self.committee_change.as_ref()
+    }
+}
+
+impl Store {
+    pub fn open(path: &Path, spec: &Spec, retention: Retention) -> Result<Self> {
+        Self::open_with_storage_metrics(path, spec, retention, false)
+    }
+
+    pub fn open_with_storage_metrics(
+        path: &Path,
+        spec: &Spec,
+        retention: Retention,
+        measured: bool,
+    ) -> Result<Self> {
+        Self::open_with_block_cache(path, spec, retention, measured, None)
+    }
+
+    pub fn open_with_block_cache(
+        path: &Path,
+        spec: &Spec,
+        retention: Retention,
+        measured: bool,
+        cache_mib: Option<NonZeroUsize>,
+    ) -> Result<Self> {
+        spec.validate_l1_policies()?;
+        ensure!(
+            spec.network != Byte32::default(),
+            "zero Stem network identity"
+        );
+        ensure!(
+            spec.limits.transaction_cycles <= spec.limits.block_cycles,
+            "transaction cycles exceed block cycles"
+        );
+        if let Retention::Recent(blocks) = retention {
+            ensure!(
+                blocks >= spec.limits.header_dep_age
+                    && blocks != 0
+                    && spec
+                        .stake
+                        .as_ref()
+                        .is_none_or(|stake| blocks >= stake.signing_window),
+                "retention is shorter than the consensus Header Dep horizon"
+            );
+        }
+        ensure!(
+            !spec.chain_id.is_empty() && spec.chain_id.len() <= 50,
+            "invalid Stem chain ID"
+        );
+        let configured_staking = spec
+            .stake
+            .as_ref()
+            .map(|genesis| Staking::initialize(genesis, spec.network.unpack()))
+            .transpose()?;
+        ensure!(
+            configured_staking.is_none()
+                || (spec.development_validators.is_empty() && spec.development_cells.is_empty()),
+            "stake-backed genesis cannot specify unfunded development allocations or a development committee"
+        );
+        let mut validators = if let Some((_, state, _, _)) = &configured_staking {
+            state
+                .announced
+                .members
+                .iter()
+                .map(|member| Ok((member.key, i64::try_from(member.power)?)))
+                .collect::<Result<_>>()?
+        } else {
+            spec.development_validators.clone()
+        };
+        validators.sort_unstable();
+        ensure!(
+            validators.windows(2).all(|pair| pair[0].0 != pair[1].0),
+            "duplicate genesis validator"
+        );
+        let power = validators.iter().try_fold(0i64, |total, (key, power)| {
+            ensure!(*power > 0, "nonpositive genesis voting power");
+            ensure!(
+                !ed25519_dalek::VerifyingKey::from_bytes(key)?.is_weak(),
+                "weak genesis validator key"
+            );
+            total
+                .checked_add(*power)
+                .context("genesis voting power overflow")
+        })?;
+        ensure!(
+            power <= i64::MAX / 8,
+            "genesis voting power exceeds CometBFT maximum"
+        );
+        let mut options = Options::default();
+        options.create_if_missing(true);
+        if let Some(capacity) = cache_mib {
+            let capacity = capacity
+                .get()
+                .checked_mul(1 << 20)
+                .context("block cache capacity overflow")?;
+            let cache = Cache::new_lru_cache(capacity);
+            let mut table = BlockBasedOptions::default();
+            table.set_block_cache(&cache);
+            options.set_block_based_table_factory(&table);
+        }
+        if measured {
+            options.enable_statistics();
+        }
+        let db = DB::open(&options, path)?;
+        let marker = db.get(MARKER)?;
+        if let Some(marker) = &marker {
+            ensure!(
+                marker.starts_with(STORAGE_LAYOUT),
+                "unsupported Stem database layout; open a fresh database"
+            );
+        }
+        let metrics = measured.then(|| Arc::new(StorageMetrics::new(options)));
+        let network = spec.network.clone();
+        let cells = Patricia::new(network.clone(), Namespace::Cells);
+        let system = Patricia::new(network.clone(), Namespace::System);
+        let mut history = History::empty(network.clone());
+        let context = HeaderContext {
+            height: 0,
+            timestamp_ms: spec.genesis_time_ms,
+            parent: Byte32::default(),
+            transaction_root: Tree::transactions(network.clone(), &[])?.root(),
+        };
+        let origin = Origin::new(&network, &context);
+        let mut batch = Batch::default();
+        let mut cell_edit = cells.edit(cells.empty_root(), |_| Ok(None::<Vec<u8>>));
+        if let Some(marker) = &spec.lineage_type {
+            ensure!(
+                *marker != Byte32::default(),
+                "zero Lineage Type Script code hash"
+            );
+        }
+        let mut allocations = Vec::with_capacity(spec.development_cells.len());
+        spec.development_cells
+            .iter()
+            .try_fold(0u64, |sum, (point, cell)| -> Result<u64> {
+                ensure!(!point.is_null(), "null genesis allocation OutPoint");
+                ensure!(
+                    spec.lineage_type.as_ref().is_none_or(|code| !cell
+                        .type_scripts()
+                        .any(|script| stem_ledger::lineage::is_marker(code, &script))),
+                    "Lineages require post-genesis registration"
+                );
+                spec.capacity.verify(cell)?;
+                let cell = LiveCell {
+                    cell: cell.clone(),
+                    origin: origin.clone(),
+                };
+                let id = record::cell_key(&cells, point);
+                let record = record::encode_cell(point, &cell);
+                allocations.push((id, Some(cells.value_hash(&record))));
+                batch.put(state_key(STATE_RECORD, Namespace::Cells, &id), record);
+                sum.checked_add(cell.cell.capacity())
+                    .context("genesis Capacity overflow")
+            })?;
+        allocations.sort_unstable_by_key(|(key, _)| *key);
+        cell_edit
+            .set_batch(&allocations, |_, _, _| {})
+            .context("invalid genesis allocations")?;
+        let mut system_edit = system.edit(system.empty_root(), |_| Ok(None::<Vec<u8>>));
+        let params = stem_ledger::protocol::genesis::network_parameters(
+            &spec.limits.encode(), &spec.fees.encode(), spec.capacity.bond_per_byte,
+            spec.capacity.state_overhead, &spec.chain_id, &validators,
+        )?;
+        if spec.vm_crypto_v1 {
+            let id = system.record_key(b"vm/crypto-abi");
+            system_edit.set(id, Some(system.value_hash(&[1])))?;
+            batch.put(state_key(STATE_RECORD, Namespace::System, &id), [1]);
+        }
+        let id = system.record_key(PARAMETER_KEY);
+        system_edit.set(id, Some(system.value_hash(&params)))?;
+        batch.put(state_key(STATE_RECORD, Namespace::System, &id), params);
+        if let Some(marker) = &spec.lineage_type {
+            let id = system.record_key(b"lineage/type");
+            system_edit.set(id, Some(system.value_hash(marker.as_slice())))?;
+            batch.put(
+                state_key(STATE_RECORD, Namespace::System, &id),
+                marker.as_slice(),
+            );
+        }
+        if let Some(policy) = spec.keeper {
+            ensure!(
+                spec.lineage_type.is_some(),
+                "Keeper requires configured Lineages"
+            );
+            policy.validate(spec.limits)?;
+            let (name, value) = policy.record();
+            let id = system.record_key(name);
+            system_edit.set(id, Some(system.value_hash(&value)))?;
+            batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+        }
+        let staking = if let Some((staking, state, config, snapshot)) = configured_staking {
+            let genesis = spec.stake.as_ref().context("missing stake genesis")?;
+            for (name, value) in state
+                .genesis_records(&genesis.statement.domain.registry_id)
+                .into_iter()
+                .chain([
+                    (staking::CONFIG.to_vec(), config),
+                    (staking::SNAPSHOT.to_vec(), snapshot),
+                ])
+            {
+                let id = system.record_key(&name);
+                system_edit.set(id, Some(system.value_hash(&value)))?;
+                batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+            }
+            if let Some(genesis) = &spec.stake {
+                for key in genesis.registry.retired_keys(0) {
+                    let name = staking.retirement_key(&network, key);
+                    let id = system.record_key(name.as_slice());
+                    let effective = 1u64.to_le_bytes();
+                    system_edit.set(id, Some(system.value_hash(&effective)))?;
+                    batch.put(state_key(STATE_RECORD, Namespace::System, &id), effective);
+                }
+            }
+            Some(staking)
+        } else {
+            None
+        };
+        let bridge = if let Some(config) = &spec.bridge {
+            ensure!(
+                spec.development_cells.is_empty(),
+                "a bridged network cannot assign development Capacity"
+            );
+            let (bridge, records) = Bridge::initialize(config, &spec.network)?;
+            for (name, value) in records {
+                let value = value.context("bridge genesis is missing a record value")?;
+                let id = system.record_key(&name);
+                system_edit.set(id, Some(system.value_hash(&value)))?;
+                batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+            }
+            Some(bridge)
+        } else {
+            None
+        };
+        let genesis = Header {
+            context,
+            state: StateCommitment {
+                cell_root: cell_edit.root().pack(),
+                system_root: system_edit.root().pack(),
+                history_root: history.root(),
+            },
+            receipt_root: Receipt::root(&network, &[])?,
+        };
+        let genesis_id = genesis.id(&network);
+        let cell_nodes = cell_edit.into_writes();
+        let system_nodes = system_edit.into_writes();
+        let tip = if let Some(marker) = marker {
+            ensure!(
+                &marker[STORAGE_LAYOUT.len()..] == genesis_id.as_slice(),
+                "database network or genesis differs"
+            );
+            let tip = Header::decode(&db.get(TIP)?.context("missing Stem tip")?)?;
+            history = History::decode(
+                network.clone(),
+                &db.get(HISTORY)?.context("missing Stem history frontier")?,
+            )?;
+            ensure!(
+                history.count() == tip.context.height && history.root() == tip.state.history_root,
+                "history frontier differs from tip"
+            );
+            tip
+        } else {
+            ensure!(
+                db.iterator(ckb_db::internal::IteratorMode::Start)
+                    .next()
+                    .is_none(),
+                "database is not empty"
+            );
+            put_nodes(&mut batch, Namespace::Cells, cell_nodes);
+            put_nodes(&mut batch, Namespace::System, system_nodes);
+            batch.put(MARKER, [STORAGE_LAYOUT, genesis_id.as_slice()].concat());
+            put_tip(&mut batch, &network, &genesis, &history);
+            sync_with_consensus(
+                &db,
+                &batch,
+                None,
+                &[],
+                &[],
+                metrics.as_deref().map(|m| (m, Purpose::Bootstrap)),
+            )?;
+            genesis
+        };
+        Ok(Self {
+            db: Arc::new(db),
+            read_options: Arc::new(ReadOptions::default()),
+            metrics,
+            network,
+            chain_id: spec.chain_id.clone(),
+            genesis_validators: validators,
+            staking: staking.map(Arc::new),
+            stake_inputs: Arc::default(),
+            bridge: bridge.map(Arc::new),
+            lineage: spec.lineage_type.clone(),
+            keeper: spec.keeper,
+            genesis_id,
+            tip,
+            history,
+            cells,
+            system,
+            retention,
+            capacity: spec.capacity,
+            limits: spec.limits,
+            fees: spec.fees,
+            live_cache: Arc::default(),
+            live_index: None,
+            cell_nodes: None,
+            cache: Arc::new(VerificationCache::for_genesis(4096, spec.vm_crypto_v1)),
+            branch: Vec::new(),
+        })
+    }
+
+    pub(crate) fn resize_verification_cache(&self, entries: usize) {
+        self.cache.resize_verified(entries);
+    }
+
+    pub(crate) fn verification_cache_stats(&self) -> stem_vm::VerificationCacheStats {
+        self.cache.stats()
+    }
+
+    pub fn storage_metrics(&self) -> Result<Option<StorageSample>> {
+        self.metrics
+            .as_ref()
+            .map(|metrics| metrics.sample())
+            .transpose()
+    }
+
+    /// Recover the optional, bounded resident index against the durable root.
+    pub fn enable_live_cell_index(&mut self, limit_mib: NonZeroUsize) -> Result<()> {
+        ensure!(self.branch.is_empty() && self.live_index.is_none(), "Live Cell index already configured or view is speculative");
+        let limit = limit_mib.get().checked_mul(1 << 20).context("Live Cell index budget overflow")?;
+        self.live_index = Some(IndexView::recover(self, limit)?);
+        Ok(())
+    }
+
+    pub fn live_cell_index_status(&self) -> Option<LiveCellIndexStatus> {
+        self.live_index.as_ref().map(IndexView::status)
+    }
+
+    /// Enable the optional bounded Cell Patricia node index.
+    pub fn enable_cell_node_index(&mut self, limit_mib: NonZeroUsize) -> Result<()> {
+        ensure!(
+            self.branch.is_empty() && self.cell_nodes.is_none(),
+            "Cell node index already configured or view is speculative"
+        );
+        let bytes = limit_mib.get().checked_mul(1 << 20).context("Cell node index budget overflow")?;
+        self.cell_nodes = Some(Arc::new(NodeIndex::recover(self, bytes)?));
+        Ok(())
+    }
+
+    pub fn cell_node_index_status(&self) -> Option<CellNodeIndexStatus> {
+        self.cell_nodes.as_deref().map(NodeIndex::status)
+    }
+
+    pub fn tip(&self) -> &Header {
+        &self.tip
+    }
+
+    pub fn consensus_retain_height(&self) -> u64 {
+        match self.retention {
+            Retention::Archive => 0,
+            Retention::Recent(window) => self
+                .tip
+                .context
+                .height
+                .checked_sub(window)
+                .map_or(0, |height| height + 1),
+        }
+    }
+
+    pub(crate) fn history_window(&self) -> Option<u64> {
+        match self.retention {
+            Retention::Recent(window) => Some(window),
+            Retention::Archive => None,
+        }
+    }
+
+    pub fn network(&self) -> &Byte32 {
+        &self.network
+    }
+
+    pub fn chain_id(&self) -> &str {
+        &self.chain_id
+    }
+
+    pub fn genesis_id(&self) -> &Byte32 {
+        &self.genesis_id
+    }
+
+    pub fn genesis_validators(&self) -> &[([u8; 32], i64)] {
+        &self.genesis_validators
+    }
+
+    /// Run the normal state machine against a contiguous, uncommitted branch.
+    /// The closure borrows the view while the committed store is read-only.
+    pub fn on_branch<T>(
+        &self,
+        branch: &[Arc<Prepared>],
+        task: impl FnOnce(&Store) -> Result<T>,
+    ) -> Result<T> {
+        if branch.is_empty() {
+            return task(self);
+        }
+        ensure!(
+            self.branch.is_empty(),
+            "candidate view cannot own a nested branch"
+        );
+        let mut tip = &self.tip;
+        for candidate in branch {
+            ensure!(
+                candidate.parent == tip.id(&self.network)
+                    && tip.context.height.checked_add(1) == Some(candidate.next.context.height),
+                "noncontiguous candidate state branch",
+            );
+            tip = &candidate.next;
+        }
+        task(&self.read_view(branch))
+    }
+
+    fn read_view(&self, branch: &[Arc<Prepared>]) -> Self {
+        let (tip, history, stake_inputs) = branch
+            .last()
+            .map_or((&self.tip, &self.history, &self.stake_inputs), |last| {
+                (&last.next, &last.history, &last.stake_inputs)
+            });
+        Self {
+            db: self.db.clone(),
+            read_options: self.read_options.clone(),
+            metrics: self.metrics.clone(),
+            network: self.network.clone(),
+            chain_id: self.chain_id.clone(),
+            genesis_validators: self.genesis_validators.clone(),
+            staking: self.staking.clone(),
+            stake_inputs: Arc::clone(stake_inputs),
+            bridge: self.bridge.clone(),
+            lineage: self.lineage.clone(),
+            keeper: self.keeper,
+            genesis_id: self.genesis_id.clone(),
+            tip: tip.clone(),
+            history: history.clone(),
+            cells: self.cells.clone(),
+            system: self.system.clone(),
+            retention: self.retention,
+            capacity: self.capacity,
+            limits: self.limits,
+            fees: self.fees,
+            cache: self.cache.clone(),
+            branch: branch.to_vec(),
+            live_cache: Arc::clone(&self.live_cache),
+            live_index: self.live_index.clone(),
+            cell_nodes: self.cell_nodes.clone(),
+        }
+    }
+
+    #[cfg(any(
+        feature = "jolteon-admission-pipeline",
+        feature = "jolteon-candidate-pipeline",
+        feature = "jolteon-proposal-pipeline"
+    ))]
+    pub(crate) fn pinned_view(&self) -> PinnedView {
+        let mut view = self.read_view(&[]);
+        view.live_cache = Arc::default();
+        view.stake_inputs = Arc::default();
+        PinnedView(view)
+    }
+
+    fn candidate_value(&self, key: &[u8]) -> Option<Option<&[u8]>> {
+        self.branch
+            .iter()
+            .rev()
+            .find_map(|prepared| prepared.batch.lookup(key).map(Option::as_deref))
+    }
+
+    fn read(&self, key: impl AsRef<[u8]>) -> Result<Option<ReadValue<'_>>> {
+        let key = key.as_ref();
+        if let Some(value) = self.candidate_value(key) {
+            return Ok(value.map(ReadValue::Candidate));
+        }
+        Ok(self
+            .db
+            .get_opt(key, &self.read_options)?
+            .map(ReadValue::Committed))
+    }
+
+    pub(crate) fn consensus_record(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
+        Ok(self.read(index_key(b'j', key))?.map(|value| value.to_vec()))
+    }
+
+    pub(crate) fn persist_consensus(&self, records: &[(Vec<u8>, Vec<u8>)]) -> Result<()> {
+        ensure!(self.branch.is_empty(), "cannot persist a speculative view");
+        sync_with_consensus(
+            &self.db,
+            &Batch::default(),
+            None,
+            records,
+            &[],
+            self.metrics.as_deref().map(|m| (m, Purpose::Journal)),
+        )
+    }
+
+    fn system_record(&self, name: &[u8]) -> Result<Option<Vec<u8>>> {
+        let id = self.system.record_key(name);
+        Ok(self
+            .read(state_key(STATE_RECORD, Namespace::System, &id))
+            .context(StateReadFault)?
+            .map(|value| value.to_vec()))
+    }
+
+    pub fn prove_stake_snapshot(&self) -> Result<(Option<Vec<u8>>, Proof)> {
+        self.prove_system(staking::SNAPSHOT)
+    }
+
+    pub(crate) fn prove_stake_epoch_end(&self, epoch: u64) -> Result<(Option<u64>, Proof)> {
+        let (record, path) =
+            self.prove_system(&stem_stake::jolteon::evidence::epoch_end_key(epoch))?;
+        let end = record
+            .map(|bytes| -> Result<_> { Ok(u64::from_le_bytes(bytes.as_slice().try_into()?)) })
+            .transpose()?;
+        Ok((end, path))
+    }
+
+    pub fn prove_registry_application(
+        &self,
+        registry: &stem_stake::Hash32,
+        sequence: u64,
+    ) -> Result<(Option<stem_stake::l1::RegistryApplication>, Proof)> {
+        use stem_stake::l1::registry_application_key;
+        let (record, proof) = self.prove_system(&registry_application_key(registry, sequence))?;
+        Ok((
+            record
+                .as_deref()
+                .map(stem_ledger::stake_proof::decode_registry_application)
+                .transpose()?,
+            proof,
+        ))
+    }
+
+    pub(crate) fn prove_applied_registry_sequence(&self) -> Result<(Option<Vec<u8>>, Proof)> {
+        self.prove_system(stem_stake::l1::APPLIED_REGISTRY_SEQUENCE)
+    }
+
+    pub fn prove_reward_epoch(
+        &self,
+        epoch: u64,
+    ) -> Result<(Option<stem_stake::rewards::EpochRewards>, Proof)> {
+        use stem_stake::rewards::epoch_key;
+        let (record, proof) = self.prove_system(&epoch_key(epoch))?;
+        Ok((
+            record
+                .as_deref()
+                .map(stem_ledger::stake_proof::decode_epoch_rewards)
+                .transpose()?,
+            proof,
+        ))
+    }
+
+    pub fn verify_reward_epoch(
+        network: &Byte32,
+        header: &Header,
+        record: &stem_stake::rewards::EpochRewards,
+        proof: &Proof,
+    ) -> bool {
+        record.end_height != 0
+            && record.end_height <= header.context.height
+            && Self::verify_system_record(
+                network,
+                header,
+                &stem_stake::rewards::epoch_key(record.epoch),
+                Some(&record.encode()),
+                proof,
+            )
+    }
+
+    pub fn prove_stake_reward_claim(
+        &self,
+        epoch: u64,
+        kind: u8,
+        id: &[u8; 32],
+    ) -> Result<(Option<Vec<u8>>, Proof)> {
+        ensure!(kind <= 1, "invalid stake reward position kind");
+        self.prove_system(&stem_ledger::protocol::reward_claim_key(epoch, kind, id))
+    }
+
+    pub fn verify_stake_reward_claim(
+        network: &Byte32,
+        header: &Header,
+        epoch: u64,
+        kind: u8,
+        id: &[u8; 32],
+        record: Option<&[u8; 40]>,
+        proof: &Proof,
+    ) -> bool {
+        kind <= 1
+            && Self::verify_system_record(
+                network,
+                header,
+                &stem_ledger::protocol::reward_claim_key(epoch, kind, id),
+                record.map(|bytes| bytes.as_slice()),
+                proof,
+            )
+    }
+
+    pub(crate) fn announced_committee(&self) -> Result<Option<CommitteeChange>> {
+        Ok(self
+            .system_record(COMMITTEE_RECORD)?
+            .as_deref()
+            .map(stem_ledger::stake_proof::decode_committee)
+            .transpose()?)
+    }
+
+    pub(crate) fn stake_committee_limit(&self) -> Option<usize> {
+        self.staking
+            .as_ref()
+            .map(|staking| staking.max_validators())
+    }
+
+    /// Prove the exact next committee announcement against the current committed SystemRoot.
+    pub fn prove_announced_committee(&self) -> Result<(Vec<u8>, Proof)> {
+        let (record, proof) = self.prove_system(COMMITTEE_RECORD)?;
+        Ok((record.context("missing announced committee")?, proof))
+    }
+
+    pub fn prove_extinguished_fees(&self) -> Result<(Option<u64>, Proof)> {
+        let (record, proof) = self.prove_system(FEE_KEY)?;
+        let amount = record
+            .as_deref()
+            .map(decode_extinguished_fees)
+            .transpose()?;
+        Ok((amount, proof))
+    }
+
+    pub fn prove_stake_retirement(&self, validator: [u8; 32]) -> Result<(Option<u64>, Proof)> {
+        let staking = self
+            .staking
+            .as_ref()
+            .context("native staking is not configured")?;
+        let key = staking.retirement_key(&self.network, validator);
+        let (record, proof) = self.prove_system(key.as_slice())?;
+        let height = record
+            .map(|bytes| -> Result<_> { Ok(u64::from_le_bytes(bytes.as_slice().try_into()?)) })
+            .transpose()?;
+        Ok((height, proof))
+    }
+
+    fn prove_system(&self, name: &[u8]) -> Result<(Option<Vec<u8>>, Proof)> {
+        let key = self.system.record_key(name);
+        let mut tree = self.system.edit(as_key(&self.tip.state.system_root), |id| {
+            self.node(Namespace::System, id)
+        });
+        let (actual, proof) = tree.prove(&key)?;
+        let record = self.system_record(name)?;
+        ensure!(
+            actual == record.as_ref().map(|record| self.system.value_hash(record)),
+            "protocol state differs from its authenticated record"
+        );
+        Ok((record, proof))
+    }
+
+    fn prove_checkpoint_record(&self, name: &[u8], height: u64) -> Result<(Option<Vec<u8>>, Proof)> {
+        if height == self.tip.context.height {
+            return self.prove_system(name);
+        }
+        ensure!(
+            self.bridge.is_some() && matches!(self.retention, Retention::Archive),
+            "Historical bridge proofs require a bridged --archive replica"
+        );
+        let header = self
+            .header(height)?
+            .context("Checkpoint Header is unavailable on this replica")?;
+        let key = self.system.record_key(name);
+        let mut tree = self.system.edit(as_key(&header.state.system_root), |id| {
+            self.node(Namespace::System, id)
+        });
+        let (actual, proof) = tree
+            .prove(&key)
+            .context("Checkpoint SystemRoot path is unavailable on this replica")?;
+        let Some(actual) = actual else {
+            return Ok((None, proof));
+        };
+        // Outbox messages and pending withdrawals keep their original value while available.
+        let record = self
+            .system_record(name)?
+            .context("Checkpoint record is no longer available")?;
+        ensure!(
+            actual == self.system.value_hash(&record),
+            "Current record differs from the checkpoint record"
+        );
+        Ok((Some(record), proof))
+    }
+
+    pub(crate) fn prove_system_records(&self, names: &[Vec<u8>]) -> Result<Vec<(Option<Vec<u8>>, Proof)>> {
+        let keys: Vec<_> = names.iter().map(|name| self.system.record_key(name)).collect();
+        let mut tree = self.system.edit(as_key(&self.tip.state.system_root), |id| {
+            self.node(Namespace::System, id)
+        });
+        names
+            .iter()
+            .zip(tree.prove_many(&keys)?)
+            .map(|(name, (actual, proof))| {
+                let value = self.system_record(name)?;
+                ensure!(
+                    actual == value.as_ref().map(|record| self.system.value_hash(record)),
+                    "protocol state differs from its authenticated record"
+                );
+                Ok((value, proof))
+            })
+            .collect()
+    }
+
+    pub fn verify_stake_snapshot(
+        network: &Byte32,
+        header: &Header,
+        record: Option<&[u8]>,
+        proof: &Proof,
+    ) -> bool {
+        Self::verify_system_record(network, header, staking::SNAPSHOT, record, proof)
+    }
+
+    pub fn verify_extinguished_fees(
+        network: &Byte32,
+        header: &Header,
+        amount: Option<u64>,
+        proof: &Proof,
+    ) -> bool {
+        let record = amount.map(u64::to_le_bytes);
+        amount != Some(0)
+            && Self::verify_system_record(
+                network,
+                header,
+                FEE_KEY,
+                record.as_ref().map(|bytes| bytes.as_slice()),
+                proof,
+            )
+    }
+
+    pub fn verify_stake_retirement(
+        network: &Byte32,
+        header: &Header,
+        registry: [u8; 32],
+        validator: [u8; 32],
+        effective: u64,
+        proof: &Proof,
+    ) -> bool {
+        stem_stake::retirement::verify_marker(
+            &network.unpack(),
+            &registry,
+            &validator,
+            effective,
+            header.context.height,
+            &header.state.system_root.unpack(),
+            proof.nodes.iter().map(Vec::as_slice),
+        )
+        .is_ok()
+    }
+
+    fn verify_system_record(
+        network: &Byte32,
+        header: &Header,
+        name: &[u8],
+        record: Option<&[u8]>,
+        proof: &Proof,
+    ) -> bool {
+        stem_ledger::light::verify_system_record(network, header, name, record, proof)
+    }
+
+    fn stage_stake(&self) -> Result<Option<StagedStake>> {
+        self.staking
+            .as_ref()
+            .map(|staking| staking.stage(self))
+            .transpose()
+    }
+
+    pub fn fee_surplus(&self) -> Result<u64> {
+        let id = self.system.record_key(FEE_KEY);
+        self.read(state_key(STATE_RECORD, Namespace::System, &id))?
+            .map(|bytes| decode_extinguished_fees(bytes.as_ref()))
+            .transpose()
+            .map(|value| value.unwrap_or_default())
+    }
+
+    pub fn live_cell(&self, point: &OutPoint) -> Result<Option<LiveCell>> {
+        if let Some(cell) = self.branch_cell(point) {
+            return Ok(cell.clone());
+        }
+        if let Some(cell) = self.live_index.as_ref().and_then(|index| index.lookup(point)) {
+            return Ok(cell);
+        }
+        if let Some(cell) = self.cached_live_cell(point) {
+            return Ok(Some(cell));
+        }
+        // Only committed records enter this shared cache. The newest candidate
+        // above is authoritative even when its value is a deletion.
+        let found = self
+            .db
+            .get_opt(self.live_cell_key(point), &self.read_options)
+            .context(StateReadFault)?
+            .map(|bytes| Self::decode_live_cell(point, &bytes))
+            .transpose()?;
+        if let Some(cell) = &found {
+            self.live_cache
+                .lock()
+                .expect("Live Cell cache")
+                .insert(point.clone(), cell.clone());
+        }
+        Ok(found)
+    }
+
+    fn branch_cell(&self, point: &OutPoint) -> Option<&Option<LiveCell>> {
+        self.branch
+            .iter()
+            .rev()
+            .find_map(|prepared| prepared.live.get(point))
+    }
+
+    fn cached_live_cell(&self, point: &OutPoint) -> Option<LiveCell> {
+        self.live_cache
+            .lock()
+            .expect("Live Cell cache")
+            .records
+            .get(point)
+            .cloned()
+    }
+
+    fn live_cell_key(&self, point: &OutPoint) -> [u8; 34] {
+        let id = record::cell_key(&self.cells, point);
+        state_key(STATE_RECORD, Namespace::Cells, &id)
+    }
+
+    fn decode_live_cell(point: &OutPoint, bytes: &[u8]) -> Result<LiveCell> {
+        let (stored_point, record) = record::decode_cell(bytes).context(StateReadFault)?;
+        if &stored_point != point {
+            return Err(
+                anyhow::anyhow!("Live Cell key differs from its record").context(StateReadFault)
+            );
+        }
+        Ok(record)
+    }
+
+    pub fn prove_cell(&self, point: &OutPoint) -> Result<(Option<LiveCell>, Proof)> {
+        let key = record::cell_key(&self.cells, point);
+        let mut tree = self.cells.edit(as_key(&self.tip.state.cell_root), |id| {
+            self.node(Namespace::Cells, id)
+        });
+        let (actual, proof) = tree.prove(&key)?;
+        Ok((self.live_cell_for_proof(point, actual)?, proof))
+    }
+
+    pub fn prove_cells(&self, points: &[OutPoint]) -> Result<Vec<(Option<LiveCell>, Proof)>> {
+        ensure!(
+            points.len() <= MAX_CELL_PROOF_BATCH,
+            "too many Live Cell proofs in one batch"
+        );
+        let keys: Vec<_> = points
+            .iter()
+            .map(|point| record::cell_key(&self.cells, point))
+            .collect();
+        let mut tree = self.cells.edit(as_key(&self.tip.state.cell_root), |id| {
+            self.node(Namespace::Cells, id)
+        });
+        points
+            .iter()
+            .zip(tree.prove_many(&keys)?)
+            .map(|(point, (actual, proof))| Ok((self.live_cell_for_proof(point, actual)?, proof)))
+            .collect()
+    }
+
+    fn live_cell_for_proof(&self, point: &OutPoint, actual: Option<Key>) -> Result<Option<LiveCell>> {
+        let record = self.live_cell(point)?;
+        ensure!(
+            actual
+                == record
+                    .as_ref()
+                    .map(|record| record::cell_value(&self.cells, point, record)),
+            "Live Cell record differs from its authenticated value"
+        );
+        Ok(record)
+    }
+
+    pub fn header(&self, height: u64) -> Result<Option<Header>> {
+        self.read(index_key(HEADER, &height.to_be_bytes()))?
+            .map(|bytes| Header::decode(&bytes))
+            .transpose()
+    }
+
+    pub fn execution(&self, height: u64) -> Result<Option<(Vec<Transaction>, Vec<Receipt>)>> {
+        let Some(bytes) = self.read(index_key(EXECUTION, &height.to_be_bytes()))? else {
+            return Ok(None);
+        };
+        let mut cursor = bytes.as_ref();
+        let count = take_u32(&mut cursor)?;
+        ensure!(
+            count <= self.limits.transaction_count,
+            "invalid execution item count"
+        );
+        let mut transactions = Vec::new();
+        let mut receipts = Vec::new();
+        for _ in 0..count {
+            transactions.push(Transaction::from_slice(take_record(&mut cursor)?)?);
+            receipts.push(Receipt::decode(take_record(&mut cursor)?)?);
+        }
+        ensure!(cursor.is_empty(), "trailing block execution bytes");
+        Ok(Some((transactions, receipts)))
+    }
+
+    fn resolve_header(&self, id: &Byte32, candidate: u64) -> Result<Header> {
+        let height = self
+            .read(index_key(HEADER_ID, id.as_slice()))?
+            .context("unknown Header Dep")?;
+        let height = u64::from_be_bytes(height.as_ref().try_into()?);
+        let age = candidate
+            .checked_sub(height)
+            .context("Header Dep from the future")?;
+        ensure!(
+            age != 0 && age <= self.limits.header_dep_age,
+            "Header Dep outside consensus horizon"
+        );
+        self.header(height)?.context("missing indexed Header")
+    }
+
+    fn node(&self, namespace: Namespace, id: &Key) -> Result<Option<node_storage::CanonicalNode>> {
+        let key = state_key(STATE_NODE, namespace, id);
+        if let Some(value) = self.candidate_value(&key) {
+            return value.map(node_storage::canonical).transpose();
+        }
+        if namespace == Namespace::Cells
+            && let Some(node) = self.cell_nodes.as_ref().and_then(|index| index.lookup(id))
+        {
+            return Ok(Some(node));
+        }
+        self.db.get_opt(key, &self.read_options)?
+            .as_deref()
+            .map(node_storage::canonical)
+            .transpose()
+    }
+
+    /// Resolve conflicts and protocol state in proposal order. Schedule immutable
+    /// VM contexts in bounded windows and charge each result in proposal order.
+    /// A failure discards the entire block overlay.
+    pub fn prepare(
+        &self,
+        transactions: &[Transaction],
+        timestamp_ms: u64,
+        parallel: bool,
+    ) -> Result<Prepared> {
+        let height = self
+            .tip
+            .context
+            .height
+            .checked_add(1)
+            .context("block height overflow")?;
+        let mut budget = Budget::new(self.limits);
+        let due = self.due(height, &mut budget)?;
+        ensure!(
+            transactions.len().saturating_add(due.commands.len())
+                <= self.limits.transaction_count as usize,
+            "block transaction count exceeded"
+        );
+        let mut overlay = self.overlay(self.stage_stake()?);
+        let with_due = (!due.commands.is_empty()).then(|| {
+            due.commands
+                .iter()
+                .chain(transactions)
+                .cloned()
+                .collect::<Vec<_>>()
+        });
+        let execution = with_due.as_deref().unwrap_or(transactions);
+        let total_bytes = execution
+            .iter()
+            .try_fold(0u64, |total, tx| {
+                total.checked_add(tx.as_slice().len() as u64)
+            })
+            .context("block transaction size overflow")?;
+        ensure!(
+            total_bytes <= budget.bytes,
+            "block transaction bytes exceeded"
+        );
+        let block = BlockContext::after(
+            &self.network,
+            &self.tip,
+            timestamp_ms,
+            Tree::transactions(self.network.clone(), execution)?.root(),
+            self.capacity,
+        )?;
+        let origin = Origin::new(&self.network, block.candidate());
+        let mut receipts = self.run_keeper(&due, &block, &origin, &mut budget, &mut overlay)?;
+        let mut fees = receipts
+            .iter()
+            .try_fold(0u64, |sum, receipt| sum.checked_add(receipt.fee))
+            .context("Keeper fee overflow")?;
+        receipts.reserve(transactions.len());
+        let width = if parallel {
+            rayon::current_num_threads()
+        } else {
+            1
+        };
+
+        let work_stealing = cfg!(feature = "native-work-stealing") && width > 1;
+        let prefetch_cells = cfg!(feature = "native-candidate-cell-prefetch")
+            && width > 1
+            && !self.live_index.as_ref().is_some_and(IndexView::resident);
+        let mut lineage_schedule = LineageSchedule::default();
+        // Account for previous validation before admitting a dynamic wave.
+        // Disjoint commands may materialize together when each has its full limit.
+        for mut segment in transactions
+            .chunk_by(|left, right| left.has_lineage_command() == right.has_lineage_command())
+        {
+            let lineage = segment[0].has_lineage_command();
+            let mut prefetch_remaining = 0usize;
+            while !segment.is_empty() {
+                if prefetch_cells && !lineage && prefetch_remaining == 0 {
+                    prefetch_remaining = segment.len().min(32);
+                    self.prefetch_candidate_cells(&segment[..prefetch_remaining], &mut overlay);
+                }
+                let mut count = width.min(segment.len());
+                if work_stealing && !lineage && segment.len() > width {
+                    // Admit at most four waves, with the full cycle limit for
+                    // each job. Keep the original wave boundaries around
+                    // protocol operations and inline cycle charges.
+                    let funded_waves =
+                        budget.cycles / self.limits.transaction_cycles.max(1) / width as u64;
+                    if funded_waves >= 2 {
+                        let end = width.saturating_mul(funded_waves.min(4) as usize);
+                        let ready = segment[..end.min(segment.len())]
+                            .chunks(width)
+                            .take_while(|wave| {
+                                wave.iter().all(|tx| {
+                                    tx.operation().is_none()
+                                        && tx.keeper_action().is_none()
+                                        && tx.l1_reference_certificate().is_none()
+                                })
+                            })
+                            .map(<[Transaction]>::len)
+                            .sum();
+                        count = count.max(ready);
+                    }
+                }
+                let mut parallel_commands = false;
+                if count > 1
+                    && lineage
+                    && budget.cycles / count as u64 >= self.limits.transaction_cycles
+                {
+                    let started = Instant::now();
+                    let ready =
+                        lineage::independent_prefix(self, &segment[..count], &overlay.lineages)?;
+                    lineage_schedule.access_analysis_us += started.elapsed().as_micros() as u64;
+                    if cfg!(feature = "native-lineage-ready-prefix") {
+                        count = ready.max(1);
+                    }
+                    parallel_commands = count > 1 && ready == count;
+                }
+                let (wave, rest) = segment.split_at(count);
+                segment = rest;
+                prefetch_remaining = prefetch_remaining.saturating_sub(count);
+                let mut commands = if parallel_commands {
+                    let started = Instant::now();
+                    let materials = wave
+                        .par_iter()
+                        .map(|tx| self.materialize_lineage(tx, &block, &overlay, budget))
+                        .collect::<Result<Vec<_>>>()?;
+                    lineage_schedule.parallel_materialize_us += started.elapsed().as_micros() as u64;
+                    lineage_schedule.parallel_waves += 1;
+                    lineage_schedule.parallel_commands += wave.len() as u64;
+                    materials.into_iter()
+                } else {
+                    if lineage {
+                        lineage_schedule.serial_commands += wave.len() as u64;
+                    }
+                    Vec::new().into_iter()
+                };
+                let mut jobs = Vec::with_capacity(wave.len());
+                for tx in wave {
+                    let position = receipts.len();
+                    let receipt = self.stage(
+                        tx,
+                        &block,
+                        &origin,
+                        &mut budget,
+                        &mut overlay,
+                        commands.next().flatten(),
+                        |resolved, limit| {
+                            if width == 1 {
+                                self.cache.verify(resolved, limit, false)
+                            } else {
+                                jobs.push((position, resolved, limit));
+                                Ok(0)
+                            }
+                        },
+                    )?;
+                    fees = fees
+                        .checked_add(receipt.fee)
+                        .context("block fee overflow")?;
+                    receipts.push(receipt);
+                }
+
+                let group_parallel = jobs.len() < width;
+                let completed: Vec<_> = jobs
+                    .into_par_iter()
+                    .map(|(position, resolved, limit)| {
+                        (position, self.cache.verify(resolved, limit, group_parallel))
+                    })
+                    .collect();
+                for (position, verified) in completed {
+                    let cycles = verified?;
+                    charge(&mut budget.cycles, cycles, "block VM cycles")?;
+                    receipts[position].cycles = receipts[position]
+                        .cycles
+                        .checked_add(cycles)
+                        .context("receipt cycles overflow")?;
+                }
+            }
+            overlay.prefetched_cells.clear();
+        }
+        let mut prepared = self.finish_block(
+            block.into_candidate(),
+            overlay,
+            execution,
+            receipts,
+            due.commands.len(),
+            fees,
+            parallel,
+        )?;
+        prepared.lineage_schedule = lineage_schedule;
+        Ok(prepared)
+    }
+
+    fn prefetch_candidate_cells(&self, transactions: &[Transaction], overlay: &mut Overlay) {
+        overlay.prefetched_cells.clear();
+        if transactions.len() < 8 {
+            return;
+        }
+        let mut points = Vec::with_capacity(transactions.len() * 2);
+        for tx in transactions {
+            let mut inputs = tx.inputs();
+            if inputs.len() == 1
+                && tx.outputs().len() == 1
+                && tx.operation().is_none()
+                && tx.keeper_action().is_none()
+                && tx.l1_reference_certificate().is_none()
+            {
+                points.push(inputs.next().expect("one input").previous_output);
+                points.push(OutPoint::new(tx.id(&self.network), 0));
+            }
+        }
+        points.sort_unstable();
+        points.dedup();
+        points.retain(|point| !overlay.live.contains_key(point));
+        let reads: Vec<_> = points
+            .into_par_iter()
+            .filter_map(|point| self.prefetch_cell(&point).map(|cell| (point, cell)))
+            .collect();
+        overlay.prefetched_cells.extend(reads);
+    }
+
+    fn prefetch_cell(&self, point: &OutPoint) -> Option<Option<LiveCell>> {
+        const MAX_RECORD_BYTES: usize = 16 * 1024;
+        if let Some(cell) = self.branch_cell(point) {
+            return cell
+                .as_ref()
+                .is_none_or(|cell| LiveCache::record_bytes(cell) <= MAX_RECORD_BYTES)
+                .then(|| cell.clone());
+        }
+        if let Some(cell) = self.live_index.as_ref().and_then(|index| index.lookup(point)) {
+            return cell
+                .as_ref()
+                .is_none_or(|cell| LiveCache::record_bytes(cell) <= MAX_RECORD_BYTES)
+                .then_some(cell);
+        }
+        if let Some(cell) = self.cached_live_cell(point) {
+            return (LiveCache::record_bytes(&cell) <= MAX_RECORD_BYTES).then_some(Some(cell));
+        }
+        // Keep tentative records local to the candidate and skip oversized
+        // values before decoding. An I/O error is retried in canonical order.
+        let bytes = self
+            .db
+            .get_pinned_opt(self.live_cell_key(point), &self.read_options)
+            .ok()?;
+        match bytes {
+            None => Some(None),
+            Some(bytes) if bytes.len() <= MAX_RECORD_BYTES => {
+                Self::decode_live_cell(point, &bytes).ok().map(Some)
+            }
+            Some(_) => None,
+        }
+    }
+
+    fn finish_block(
+        &self,
+        context: HeaderContext,
+        mut overlay: Overlay,
+        execution: &[Transaction],
+        receipts: Vec<Receipt>,
+        keeper_receipts: usize,
+        fees: u64,
+        parallel: bool,
+    ) -> Result<Prepared> {
+        let started = Instant::now();
+        let height = context.height;
+        let live = std::mem::take(&mut overlay.live);
+        let wallet_effects = std::mem::take(&mut overlay.wallet_effects);
+        let mut batch = Batch::default();
+        let build_execution = || timed(|| encode_execution(&self.network, execution, &receipts));
+        let (cells, system, execution) =
+            if cfg!(feature = "native-commitment-pipeline")
+                && parallel
+                && execution.len() >= 256
+                && rayon::current_num_threads() > 1
+            {
+                // Isolate each namespace's writes and append them in the
+                // original order before producing the single atomic batch.
+                let mut system_batch = Batch::default();
+                let (cell, (system, execution)) = rayon::join(
+                    || timed(|| self.finish_cells(&mut batch, &live, parallel)),
+                    || {
+                        rayon::join(
+                            || timed(|| self.finish_system(&mut system_batch, overlay, height, fees)),
+                            build_execution,
+                        )
+                    },
+                );
+                let result = (cell?, system?, execution?);
+                batch.writes.append(&mut system_batch.writes);
+                result
+            } else {
+                (
+                    timed(|| self.finish_cells(&mut batch, &live, parallel))?,
+                    timed(|| self.finish_system(&mut batch, overlay, height, fees))?,
+                    build_execution()?,
+                )
+            };
+        let ((cell_root, cell_phases), cells_time) = cells;
+        let (system, system_time) = system;
+        let ((execution_bytes, receipt_root), execution_time) = execution;
+        let mut history = self.history.clone();
+        let next = Header::next(
+            &self.network,
+            &self.tip,
+            &mut history,
+            context,
+            cell_root,
+            system.root,
+            receipt_root,
+        )?;
+        put_tip(&mut batch, &self.network, &next, &history);
+        if matches!(self.retention, Retention::Archive) {
+            wallet_history::write(self, &mut batch, &next, wallet_effects)?;
+        }
+        batch.put_owned(index_key(EXECUTION, &height.to_be_bytes()), execution_bytes);
+        if let Retention::Recent(window) = self.retention
+            && let Some(pruned) = height.checked_sub(window)
+        {
+            if let Some(header) = self.header(pruned)? {
+                batch.delete(index_key(HEADER_ID, header.id(&self.network).as_slice()));
+                batch.delete(index_key(HEADER, &pruned.to_be_bytes()));
+            }
+            batch.delete(index_key(EXECUTION, &pruned.to_be_bytes()));
+        }
+        Ok(Prepared {
+            parent: self.tip.id(&self.network),
+            next,
+            history,
+            receipts,
+            keeper_receipts,
+            validator_updates: system.validator_updates,
+            committee_change: system.committee_change,
+            stake_inputs: system.stake_inputs,
+            live,
+            batch,
+            commitments: CommitmentTiming {
+                total: started.elapsed(),
+                cells: cells_time,
+                cell_phases,
+                system: system_time,
+                execution: execution_time,
+            },
+            lineage_schedule: LineageSchedule::default(),
+        })
+    }
+
+    fn finish_cells(
+        &self,
+        batch: &mut Batch,
+        live: &LiveChanges,
+        parallel: bool,
+    ) -> Result<(Byte32, CellCommitmentTiming)> {
+        let started = Instant::now();
+        let mut cell_changes = Vec::with_capacity(live.len());
+        for (point, record) in live {
+            let id = record::cell_key(&self.cells, point);
+            let value = record
+                .as_ref()
+                .map(|record| record::cell_value(&self.cells, point, record));
+            cell_changes.push((id, value));
+        }
+        cell_changes.sort_unstable_by_key(|(id, _)| *id);
+        let keyed = Instant::now();
+        let root = as_key(&self.tip.state.cell_root);
+        let reader = |id: &Key| self.node(Namespace::Cells, id);
+        let previous = |id: Key, _, replacement: Option<Key>| {
+            if replacement.is_none() {
+                batch.delete(state_key(STATE_RECORD, Namespace::Cells, &id));
+            }
+        };
+        #[cfg(feature = "native-cell-subtree-parallel")]
+        let updated = if parallel {
+            self.cells.batch_update_parallel(root, reader, &cell_changes, previous)
+        } else {
+            self.cells.batch_update(root, reader, &cell_changes, previous)
+        };
+        #[cfg(not(feature = "native-cell-subtree-parallel"))]
+        let updated = {
+            let _ = parallel;
+            self.cells.batch_update(root, reader, &cell_changes, previous)
+        };
+        let (cell_root, nodes) = updated?;
+        let tree_done = Instant::now();
+        put_nodes(batch, Namespace::Cells, nodes);
+        Ok((
+            cell_root.pack(),
+            CellCommitmentTiming {
+                keys: keyed.duration_since(started),
+                tree: tree_done.duration_since(keyed),
+                batch: tree_done.elapsed(),
+            },
+        ))
+    }
+
+    fn finish_system(
+        &self,
+        batch: &mut Batch,
+        overlay: Overlay,
+        height: u64,
+        fees: u64,
+    ) -> Result<SystemCommitment> {
+        let mut system = self.system.edit(as_key(&self.tip.state.system_root), |id| {
+            self.node(Namespace::System, id)
+        });
+        let mut system_changes = Vec::new();
+        let total_fees = if fees != 0 {
+            let total = self
+                .fee_surplus()?
+                .checked_add(fees)
+                .context("total extinguished Capacity overflow")?;
+            let value = total.to_le_bytes();
+            let id = self.system.record_key(FEE_KEY);
+            system_changes.push((id, Some(self.system.value_hash(&value))));
+            batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+            Some(total)
+        } else {
+            None
+        };
+        let mut validator_updates = Vec::new();
+        let mut committee_change = None;
+        if let Some((staking, stake)) = self.staking.as_ref().zip(overlay.stake) {
+            let (records, updates) = staking.finish(self, stake, height, total_fees)?;
+            validator_updates = updates;
+            for (name, value) in records {
+                if name == COMMITTEE_RECORD {
+                    committee_change = Some(stem_ledger::stake_proof::decode_committee(&value)?);
+                }
+                let id = self.system.record_key(&name);
+                system_changes.push((id, Some(self.system.value_hash(&value))));
+                batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+            }
+        }
+        if let Some(bridge) = overlay.bridge {
+            for (name, value) in bridge.finish(self, fees, total_fees)? {
+                let id = self.system.record_key(&name);
+                let hash = value.map(|value| {
+                    let hash = self.system.value_hash(&value);
+                    batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+                    hash
+                });
+                system_changes.push((id, hash));
+            }
+        }
+        for (id, head) in overlay.lineages {
+            let id = self.system.record_key(&stem_ledger::lineage::head_key(&id));
+            let hash = head.map(|head| {
+                let value = head.encode();
+                let hash = self.system.value_hash(&value);
+                batch.put(state_key(STATE_RECORD, Namespace::System, &id), value);
+                hash
+            });
+            system_changes.push((id, hash));
+        }
+        for (name, value) in overlay.keeper.finish() {
+            let id = self.system.record_key(&name);
+            let hash = value.map(|bytes| {
+                let hash = self.system.value_hash(&bytes);
+                batch.put(state_key(STATE_RECORD, Namespace::System, &id), bytes);
+                hash
+            });
+            system_changes.push((id, hash));
+        }
+        system_changes.sort_unstable_by_key(|(id, _)| *id);
+        // Carry the parent decode across writes to unrelated system records.
+        let stake_inputs = if self
+            .staking
+            .as_ref()
+            .is_some_and(|staking| staking.inputs_changed(&system_changes))
+        {
+            Arc::default()
+        } else {
+            Arc::clone(&self.stake_inputs)
+        };
+        system.set_batch(&system_changes, |id, _, value| {
+            if value.is_none() {
+                batch.delete(state_key(STATE_RECORD, Namespace::System, &id));
+            }
+        })?;
+        let root = system.root().pack();
+        let keep_history = self.bridge.is_some() && matches!(self.retention, Retention::Archive);
+        // Old System paths let archive replicas serve proofs against live CKB checkpoints.
+        let nodes = system
+            .into_writes()
+            .into_iter()
+            .filter(|(_, value)| !keep_history || value.is_some());
+        put_nodes(batch, Namespace::System, nodes);
+        Ok(SystemCommitment {
+            root,
+            validator_updates,
+            committee_change,
+            stake_inputs,
+        })
+    }
+
+    /// The proposer filters stale entries and conflicts in the supplied order.
+    /// Final proposal verification binds creation records to its actual transaction root.
+    pub fn select<T: Borrow<Transaction>>(
+        &self,
+        transactions: impl IntoIterator<Item = T>,
+        timestamp_ms: u64,
+        max_bytes: u64,
+    ) -> Result<Vec<Transaction>> {
+        Ok(self
+            .stage_proposal(
+                transactions,
+                timestamp_ms,
+                max_bytes,
+                &mut ProposalScan::default(),
+                None,
+            )?
+            .transactions)
+    }
+
+    /// Construct the same execution and commitments a follower derives with
+    /// prepare. A proposal's transaction root is known only after selection.
+    pub fn build_proposal<T: Borrow<Transaction>>(
+        &self,
+        transactions: impl IntoIterator<Item = T>,
+        timestamp_ms: u64,
+        max_bytes: u64,
+    ) -> Result<(Vec<Transaction>, Prepared)> {
+        self.build_proposal_measured(
+            transactions,
+            timestamp_ms,
+            max_bytes,
+            &mut ProposalScan::default(),
+            None,
+        )
+    }
+
+    pub(crate) fn build_proposal_measured<T: Borrow<Transaction>>(
+        &self,
+        transactions: impl IntoIterator<Item = T>,
+        timestamp_ms: u64,
+        max_bytes: u64,
+        scan: &mut ProposalScan,
+        cycle_scan_limit: Option<u64>,
+    ) -> Result<(Vec<Transaction>, Prepared)> {
+        let started = Instant::now();
+        let selection =
+            self.stage_proposal(transactions, timestamp_ms, max_bytes, scan, cycle_scan_limit);
+        scan.selection_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let ProposalSelection {
+            transactions,
+            mut context,
+            mut overlay,
+            receipts,
+            reusable,
+        } = selection?;
+        let prepared = if reusable {
+            context.transaction_root =
+                Tree::transactions(self.network.clone(), &transactions)?.root();
+            let origin = Origin::new(&self.network, &context);
+            for record in overlay.live.values_mut().flatten() {
+                record.origin = origin.clone();
+            }
+            let fees = receipts
+                .iter()
+                .try_fold(0u64, |sum, receipt| sum.checked_add(receipt.fee))
+                .context("block fee overflow")?;
+            self.finish_block(context, overlay, &transactions, receipts, 0, fees, true)?
+        } else {
+            self.prepare(&transactions, timestamp_ms, true)?
+        };
+        Ok((transactions, prepared))
+    }
+
+    fn stage_proposal<T: Borrow<Transaction>>(
+        &self,
+        transactions: impl IntoIterator<Item = T>,
+        timestamp_ms: u64,
+        max_bytes: u64,
+        scan: &mut ProposalScan,
+        cycle_scan_limit: Option<u64>,
+    ) -> Result<ProposalSelection> {
+        let mut budget = Budget::new(self.limits);
+        let mut overlay = self.overlay(self.stage_stake()?);
+        let mut wire_bytes = max_bytes;
+        let block = BlockContext::after(
+            &self.network,
+            &self.tip,
+            timestamp_ms,
+            Byte32::default(),
+            self.capacity,
+        )?;
+        let origin = Origin::new(&self.network, block.candidate());
+        let due = self.due(block.candidate().height, &mut budget)?;
+        let mut receipts = self.run_keeper(&due, &block, &origin, &mut budget, &mut overlay)?;
+        let mut reusable = due.commands.is_empty();
+        let mut selected = Vec::new();
+        let mut cycle_rejections = 0;
+        for item in transactions {
+            if selected.len() + due.commands.len() == self.limits.transaction_count as usize
+                || budget.bytes == 0
+                || wire_bytes == 0
+            {
+                break;
+            }
+            let priority = u64::from(
+                cfg!(feature = "jolteon-aged-proposal-selection") && scan.inspected < scan.priority_candidates,
+            );
+            scan.inspected = scan.inspected.saturating_add(1);
+            scan.priority_inspected = scan.priority_inspected.saturating_add(priority);
+            let started = Instant::now();
+            let tx = item.borrow();
+            let len = tx.as_slice().len();
+            if len as u64 > budget.bytes || lineage::minimum_reads(tx) > budget.reads {
+                continue;
+            }
+            let entry_bytes = (1 + prost::length_delimiter_len(len) + len) as u64;
+            let Some(next_wire) = wire_bytes.checked_sub(entry_bytes) else {
+                continue;
+            };
+            // Without Header Deps the VM has no origin-based Header to load.
+            // Ordinary calls and single Lineage commands see the same height
+            // and parent throughout. Keep the full replay for other inspected
+            // operations, including any of them that failed selection.
+            reusable &= tx.header_deps().len() == 0
+                && tx.operation().is_none()
+                && tx.keeper_action().is_none()
+                && tx.keeper_schedule().is_none()
+                && tx.lineage_batch().is_none();
+            match self.stage(
+                tx,
+                &block,
+                &origin,
+                &mut budget,
+                &mut overlay,
+                None,
+                |resolved, limit| self.cache.verify(resolved, limit, true),
+            ) {
+                Ok(receipt) => {
+                    scan.selected = scan.selected.saturating_add(1);
+                    scan.priority_selected = scan.priority_selected.saturating_add(priority);
+                    wire_bytes = next_wire;
+                    receipts.push(receipt);
+                    selected.push(tx.clone());
+                }
+                Err(error) if error.is::<StateReadFault>() => return Err(error),
+                Err(error) => {
+                    if error.is::<BlockVmBudgetExceeded>() {
+                        cycle_rejections += 1;
+                        scan.block_cycle_rejections = scan.block_cycle_rejections.saturating_add(1);
+                        scan.priority_cycle_rejections = scan.priority_cycle_rejections.saturating_add(priority);
+                        scan.block_cycle_rejection_us = scan.block_cycle_rejection_us.saturating_add(
+                            u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX),
+                        );
+                        if cycle_scan_limit == Some(cycle_rejections) {
+                            // Preserve ordering and leave unvisited entries eligible on the next branch.
+                            scan.cycle_scan_stops = scan.cycle_scan_stops.saturating_add(1);
+                            break;
+                        }
+                    }
+                    if let Some(MissingLiveCell(point)) = error.downcast_ref()
+                        && tx.inputs().any(|input| &input.previous_output == point)
+                    {
+                        if matches!(overlay.live.get(point), Some(None)) {
+                            scan.spent_in_proposal = scan.spent_in_proposal.saturating_add(1);
+                            scan.priority_spent_in_proposal = scan.priority_spent_in_proposal.saturating_add(priority);
+                        } else if matches!(
+                            self.branch
+                                .iter()
+                                .rev()
+                                .find_map(|block| block.live.get(point)),
+                            Some(None)
+                        ) {
+                            scan.spent_in_parent = scan.spent_in_parent.saturating_add(1);
+                            scan.priority_spent_in_parent = scan.priority_spent_in_parent.saturating_add(priority);
+                            scan.spent_in_parent_us = scan.spent_in_parent_us.saturating_add(
+                                u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        Ok(ProposalSelection {
+            transactions: selected,
+            context: block.into_candidate(),
+            overlay,
+            receipts,
+            reusable,
+        })
+    }
+
+    pub fn check(&self, tx: &Transaction) -> Result<Receipt> {
+        let block = BlockContext::after(
+            &self.network,
+            &self.tip,
+            self.tip.context.timestamp_ms,
+            Byte32::default(),
+            self.capacity,
+        )?;
+        self.stage(
+            tx,
+            &block,
+            &Origin::new(&self.network, block.candidate()),
+            &mut Budget::new(self.limits),
+            &mut self.overlay(None),
+            None,
+            |resolved, limit| self.cache.verify(resolved, limit, false),
+        )
+    }
+
+    fn overlay(&self, stake: Option<StagedStake>) -> Overlay {
+        Overlay {
+            live: BTreeMap::new(),
+            prefetched_cells: HashMap::new(),
+            stake,
+            bridge: self.bridge.as_deref().map(Bridge::stage),
+            lineages: BTreeMap::new(),
+            keeper: keeper::Stage::default(),
+            wallet_effects: Vec::new(),
+        }
+    }
+
+    fn resolve_live(
+        &self,
+        live: &BTreeMap<OutPoint, Option<LiveCell>>,
+        point: &OutPoint,
+    ) -> Result<LiveCell> {
+        match live.get(point) {
+            Some(staged) => staged.clone(),
+            None => self.live_cell(point)?,
+        }
+        .with_context(|| MissingLiveCell(point.clone()))
+    }
+
+    fn materialize_lineage(
+        &self,
+        tx: &Transaction,
+        block: &BlockContext<'_>,
+        overlay: &Overlay,
+        budget: Budget,
+    ) -> Result<Option<lineage::Materialized>> {
+        let height = block.candidate().height;
+        ensure!(
+            tx.keeper_schedule().is_none_or(|schedule| {
+                overlay.keeper.running
+                    && schedule.ready(height, block.parent().context.timestamp_ms)
+            }),
+            "trigger-bound Lineage command requires its committed Keeper reservation"
+        );
+        tx.lineage_command()
+            .map(|command| {
+                ensure!(
+                    height < tx.valid_before_height().expect("validated command expiry"),
+                    "Lineage command has expired"
+                );
+                lineage::materialize(
+                    self,
+                    tx,
+                    command,
+                    block,
+                    &overlay.lineages,
+                    budget,
+                    |point| self.resolve_live(&overlay.live, point),
+                )
+            })
+            .transpose()
+    }
+
+    fn stage(
+        &self,
+        tx: &Transaction,
+        block: &BlockContext<'_>,
+        origin: &Origin,
+        budget: &mut Budget,
+        overlay: &mut Overlay,
+        staged_command: Option<lineage::Materialized>,
+        verify: impl FnOnce(Arc<ResolvedTransaction>, u64) -> Result<u64>,
+    ) -> Result<Receipt> {
+        if let Some(members) = tx.lineage_batch() {
+            Transaction::verify_lineage_batch_plan(&self.network, members)?;
+            return self.stage_atomic_lineage(tx, members, block, origin, budget, overlay);
+        }
+        ensure!(
+            tx.lineage_intent()
+                .is_none_or(|intent| intent.batch.is_none()),
+            "batch-bound Lineage intent cannot execute alone"
+        );
+        if tx
+            .keeper_schedule()
+            .is_some_and(|schedule| schedule.retry.is_some())
+        {
+            return self.stage_atomic_lineage(
+                tx,
+                std::slice::from_ref(tx),
+                block,
+                origin,
+                budget,
+                overlay,
+            );
+        }
+        self.stage_transaction(
+            tx,
+            block,
+            origin,
+            budget,
+            overlay,
+            staged_command,
+            verify,
+            None,
+        )
+    }
+
+    fn stage_atomic_lineage(
+        &self,
+        tx: &Transaction,
+        members: &[Transaction],
+        block: &BlockContext<'_>,
+        origin: &Origin,
+        budget: &mut Budget,
+        overlay: &mut Overlay,
+    ) -> Result<Receipt> {
+        let payload_bytes = members
+            .iter()
+            .map(|member| member.as_slice().len() as u64)
+            .sum::<u64>();
+        let extra_bytes = (tx.as_slice().len() as u64)
+            .checked_sub(payload_bytes)
+            .context("invalid Lineage batch byte accounting")?;
+        let mut next = *budget;
+        next.cycles = next.cycles.min(self.limits.transaction_cycles);
+        let mut journal = LineageBatchJournal::default();
+        let first_effect = overlay.wallet_effects.len();
+        let result = (|| {
+            let mut receipt = Receipt {
+                fee: 0,
+                cycles: 0,
+                protocol_result: stem_ledger::lineage::Outcome::Applied.encode(),
+            };
+            for (index, member) in members.iter().enumerate() {
+                let item = self
+                    .stage_transaction(
+                        member,
+                        block,
+                        origin,
+                        &mut next,
+                        overlay,
+                        None,
+                        |resolved, limit| self.cache.verify(resolved, limit, false),
+                        Some(LineageBatchMember {
+                            journal: &mut journal,
+                            extra_bytes: if index == 0 { extra_bytes } else { 0 },
+                        }),
+                    )
+                    .with_context(|| format!("Lineage batch member {index}"))?;
+                receipt.fee = receipt
+                    .fee
+                    .checked_add(item.fee)
+                    .context("Lineage batch fee overflow")?;
+                receipt.cycles = receipt
+                    .cycles
+                    .checked_add(item.cycles)
+                    .context("Lineage batch cycles overflow")?;
+            }
+            next.cycles = budget
+                .cycles
+                .checked_sub(receipt.cycles)
+                .context("Lineage batch exceeds the block cycle budget")?;
+            Ok(receipt)
+        })();
+        if result.is_ok() {
+            *budget = next;
+            if matches!(self.retention, Retention::Archive) {
+                let members = overlay.wallet_effects.drain(first_effect..);
+                let effect = wallet_history::Effects::merge(tx.id(&self.network), members);
+                overlay.wallet_effects.push(effect);
+            }
+        } else {
+            journal.live.revert(&mut overlay.live);
+            journal.lineages.revert(&mut overlay.lineages);
+            overlay.wallet_effects.truncate(first_effect);
+        }
+        result
+    }
+
+    fn stage_transaction(
+        &self,
+        tx: &Transaction,
+        block: &BlockContext<'_>,
+        origin: &Origin,
+        budget: &mut Budget,
+        overlay: &mut Overlay,
+        staged_command: Option<lineage::Materialized>,
+        verify: impl FnOnce(Arc<ResolvedTransaction>, u64) -> Result<u64>,
+        batch: Option<LineageBatchMember<'_>>,
+    ) -> Result<Receipt> {
+        let context = block.candidate();
+        let tx_bytes =
+            tx.as_slice().len() as u64 + batch.as_ref().map_or(0, |item| item.extra_bytes);
+        let mut next = *budget;
+        charge(&mut next.bytes, tx_bytes, "block transaction bytes")?;
+        let materialized = if staged_command.is_some() {
+            staged_command
+        } else {
+            self.materialize_lineage(tx, block, overlay, next)?
+        };
+        ensure!(
+            batch.is_none()
+                || materialized
+                    .as_ref()
+                    .is_some_and(|command| command.executed),
+            "Lineage Executor rejected the batch member"
+        );
+        let Overlay {
+            live,
+            prefetched_cells,
+            stake,
+            bridge,
+            lineages,
+            keeper,
+            wallet_effects,
+        } = overlay;
+        let operation = tx.operation();
+        if matches!(operation, Some(Operation::StakeSnapshot(_))) {
+            let staking = self
+                .staking
+                .as_ref()
+                .context("native staking is not configured")?;
+            let stake = match stake {
+                Some(staged) => staged,
+                // Individual admission starts with no staged registry state.
+                None => stake.insert(staking.stage(self)?),
+            };
+            let receipt = staking.verify(self, context.height, tx, stake)?;
+            *budget = next;
+            return Ok(receipt);
+        }
+        if matches!(
+            operation,
+            Some(
+                Operation::BridgeSettlement(_)
+                    | Operation::FeeClaim(_)
+                    | Operation::RewardClaim(_)
+                    | Operation::L1AnchorUpdate(_)
+            )
+        ) {
+            let (bridge, stage) = self
+                .bridge
+                .as_ref()
+                .zip(bridge.as_mut())
+                .context("native bridge is not configured")?;
+            let changes = match operation {
+                Some(Operation::FeeClaim(claim)) => bridge.claim_fee(self, stage, tx, claim)?,
+                Some(Operation::RewardClaim(claim)) => {
+                    bridge.claim_reward(self, stage, tx, claim)?
+                }
+                Some(Operation::L1AnchorUpdate(update)) => {
+                    bridge.advance_anchor(self, stage, tx, update, context.height)?
+                }
+                _ => bridge.settle(self, stage, tx, context.height)?,
+            };
+            let protocol_result = changes.protocol_result.clone();
+            stage.apply(changes);
+            *budget = next;
+            return Ok(Receipt {
+                fee: 0,
+                cycles: 0,
+                protocol_result,
+            });
+        }
+
+        let lookup = |point: &OutPoint| match prefetched_cells.get(point) {
+            Some(cell) => Ok(cell.clone()),
+            None => self.live_cell(point),
+        };
+        // Current candidate writes, including deletions, supersede all hints.
+        let fresh = |point: &OutPoint| {
+            match live.get(point) {
+                Some(staged) => staged.clone(),
+                None => lookup(point)?,
+            }
+            .with_context(|| MissingLiveCell(point.clone()))
+        };
+        let header = |hash: &Byte32| self.resolve_header(hash, context.height);
+        let concrete = materialized
+            .as_ref()
+            .map_or(tx, |command| &command.transaction);
+        let reference_cycles = VerifiedL1References::cycles(concrete);
+        ensure!(
+            reference_cycles <= self.limits.transaction_cycles,
+            "L1 reference verification exceeds transaction cycles"
+        );
+        charge(
+            &mut next.cycles,
+            reference_cycles,
+            "block L1 reference verification cycles",
+        )?;
+        let (resolved, mut changes) = if matches!(operation, Some(Operation::BridgeMint(_))) {
+            let (bridge, stage) = self
+                .bridge
+                .as_ref()
+                .zip(bridge.as_ref())
+                .context("native bridge is not configured")?;
+            let (grant, asset, changes) = bridge.mint(self, stage, context.height, tx)?;
+            let resolved =
+                ResolvedTransaction::resolve_mint(tx.clone(), block, &grant, asset, fresh, header)?;
+            (resolved, changes)
+        } else {
+            let resolved = if reference_cycles != 0 {
+                let bridge = self
+                    .bridge
+                    .as_ref()
+                    .context("L1 references require a configured bridge")?;
+                let grant = bridge.verify_l1_references(self, concrete, context.height)?;
+                ResolvedTransaction::resolve_referenced(
+                    concrete.clone(),
+                    block,
+                    grant,
+                    fresh,
+                    header,
+                )?
+            } else {
+                ResolvedTransaction::resolve(concrete.clone(), block, fresh, header)?
+            };
+            let changes = match self.bridge.as_ref().zip(bridge.as_ref()) {
+                Some((bridge, stage)) => bridge.burn(self, stage, concrete)?,
+                None => BridgeChanges::default(),
+            };
+            let resolved = if let Some(command) = &materialized {
+                ensure!(
+                    changes.omit_outputs.is_empty(),
+                    "Lineage command cannot create a Bridge Burn"
+                );
+                resolved.authorize_materialized_lineage(tx, &command.fee_cell)?
+            } else {
+                resolved
+            };
+            (resolved, changes)
+        };
+        let (message_reads, message_read_bytes, message_write_bytes) = bridge::intercell::apply(
+            self,
+            self.bridge.as_deref().zip(bridge.as_ref()),
+            &resolved,
+            &mut changes,
+        )?;
+        let keeper_change = if tx.keeper_action().is_some() {
+            keeper::change(self, keeper, &resolved, block, &mut next, fresh)?
+        } else {
+            None
+        };
+        let keeper_cycles = keeper_change.as_ref().map_or(0, |change| change.cycles);
+        let id = resolved.execution_id();
+        let lineage_changes = self
+            .lineage
+            .as_ref()
+            .map(|code| {
+                lineage::changes(self, code, lineages, &resolved, &id, &changes.omit_outputs)
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let lineage_reads = lineage_changes.len() as u64;
+        let reads = resolved.cell_reads() as u64
+            + resolved.l1_references().len() as u64
+            + lineage_reads
+            + message_reads
+            + materialized.as_ref().map_or(0, |command| command.reads);
+        let read_bytes = resolved.resolved_cell_bytes() as u64
+            + resolved
+                .l1_references()
+                .iter()
+                .map(|record| record.as_slice().len() as u64)
+                .sum::<u64>()
+            + message_read_bytes
+            + lineage_reads
+                * (stem_ledger::lineage::HEAD_KEY_BYTES as u64
+                    + stem_ledger::lineage::Head::MAX_ENCODED_BYTES as u64)
+            + materialized
+                .as_ref()
+                .map_or(0, |command| command.read_bytes);
+        charge(&mut next.reads, reads, "block Cell reads")?;
+        charge(&mut next.read_bytes, read_bytes, "block Cell read bytes")?;
+        let outputs = resolved
+            .outputs()
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !changes.omit_outputs.contains(index))
+            .map(|(index, cell)| {
+                charge(
+                    &mut next.write_bytes,
+                    (OutPoint::TOTAL_SIZE + Origin::LEN + cell.as_slice().len()) as u64,
+                    "block Cell write bytes",
+                )?;
+                let point = OutPoint::new(id.clone(), u32::try_from(index)?);
+                ensure!(
+                    !live.contains_key(&point) && lookup(&point)?.is_none(),
+                    "duplicate output OutPoint"
+                );
+                Ok((
+                    point,
+                    Some(LiveCell {
+                        cell: cell.clone(),
+                        origin: origin.clone(),
+                    }),
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let fee = resolved.fee();
+        let deletion_bytes = resolved.inputs().len() as u64 * OutPoint::TOTAL_SIZE as u64;
+        charge(
+            &mut next.write_bytes,
+            deletion_bytes,
+            "block Cell deletion bytes",
+        )?;
+        let lineage_bytes = lineage_changes
+            .values()
+            .map(|head| {
+                stem_ledger::lineage::HEAD_KEY_BYTES as u64
+                    + head.as_ref().map_or(0, |head| head.encode().len() as u64)
+            })
+            .sum();
+        charge(
+            &mut next.write_bytes,
+            lineage_bytes,
+            "block Lineage write bytes",
+        )?;
+        charge(
+            &mut next.write_bytes,
+            message_write_bytes,
+            "block Intercell write bytes",
+        )?;
+        let transaction_cycle_limit = self
+            .limits
+            .transaction_cycles
+            .checked_sub(keeper_cycles + reference_cycles)
+            .context("authorization exceeds transaction cycles")?;
+        let transaction_cycle_limit = if tx.operation().is_none() {
+            transaction_cycle_limit.min(
+                self.fees
+                    .cycle_budget(
+                        &resolved,
+                        tx_bytes,
+                        budget.reads - next.reads,
+                        budget.read_bytes - next.read_bytes,
+                        budget.write_bytes - next.write_bytes,
+                        keeper_change.as_ref().map_or(0, |change| change.fee),
+                    )?
+                    .checked_sub(keeper_cycles + reference_cycles)
+                    .context("authorization exceeds paid VM cycles")?,
+            )
+        } else {
+            transaction_cycle_limit
+        };
+        let cycle_limit = transaction_cycle_limit.min(next.cycles);
+        let activity = matches!(self.retention, Retention::Archive).then(|| {
+            wallet_history::Effects::from_transaction(tx.id(&self.network), &resolved,
+                outputs.iter().filter_map(|(_, record)| record.as_ref().map(|record| &record.cell)))
+        });
+        let cycles = if let Some(command) = &materialized {
+            let remaining = cycle_limit
+                .checked_sub(command.cycles)
+                .context("Lineage execution exceeds its resource budget")?;
+            let validation_cycles = if command.executed {
+                let validation_limit = command.validation_cycles;
+                ensure!(
+                    validation_limit <= remaining,
+                    "Lineage fee does not cover the signed validation budget"
+                );
+                match self
+                    .cache
+                    .verify(Arc::new(resolved), validation_limit, false)
+                {
+                    Ok(cycles) => cycles,
+                    Err(error) if batch.is_some() => return Err(error),
+                    Err(_) => {
+                        let reads_attempted = reads - command.reads;
+                        let bytes_attempted = read_bytes - command.read_bytes;
+                        let refund = materialized.expect("Lineage command").rollback(
+                            validation_limit,
+                            reads_attempted,
+                            bytes_attempted,
+                        )?;
+                        return self.stage_transaction(
+                            tx,
+                            block,
+                            origin,
+                            budget,
+                            overlay,
+                            Some(refund),
+                            verify,
+                            None,
+                        );
+                    }
+                }
+            } else {
+                // The materializer has already verified this exact fee-only transaction.
+                0
+            };
+            command.cycles + validation_cycles
+        } else {
+            verify(Arc::new(resolved), cycle_limit).map_err(|error| {
+                if next.cycles < transaction_cycle_limit && stem_vm::is_cycle_limit(&error) {
+                    error.context(BlockVmBudgetExceeded)
+                } else {
+                    error
+                }
+            })?
+        };
+        charge(&mut next.cycles, cycles, "block VM cycles")?;
+
+        let protocol_result = materialized.as_ref().map_or_else(
+            || changes.protocol_result.clone(),
+            |command| stem_ledger::lineage::Outcome::from_applied(command.executed).encode(),
+        );
+        let cell_changes = concrete
+            .inputs()
+            .map(|input| (input.previous_output, None))
+            .chain(outputs);
+        if let Some(member) = batch {
+            member.journal.live.write(live, cell_changes);
+            member.journal.lineages.write(lineages, lineage_changes);
+        } else {
+            live.extend(cell_changes);
+            lineages.extend(lineage_changes);
+            if let Some(change) = keeper_change {
+                keeper.apply(change);
+            }
+            if let Some(bridge) = bridge.as_mut() {
+                bridge.apply(changes);
+            }
+        }
+        *budget = next;
+        wallet_effects.extend(activity);
+        Ok(Receipt {
+            fee,
+            cycles: cycles + keeper_cycles + reference_cycles,
+            protocol_result,
+        })
+    }
+
+    pub fn commit(&mut self, prepared: Prepared) -> Result<()> {
+        self.commit_certified(&prepared, &[], &[])
+    }
+
+    pub(crate) fn commit_certified(
+        &mut self,
+        prepared: &Prepared,
+        records: &[(Vec<u8>, Vec<u8>)],
+        retired: &[Range<Vec<u8>>],
+    ) -> Result<()> {
+        self.check_commit_parent(prepared)?;
+        sync_with_consensus(
+            &self.db,
+            &prepared.batch,
+            Some((&self.cells, &prepared.live)),
+            records,
+            retired,
+            self.metrics.as_deref().map(|m| (m, Purpose::Finality)),
+        )?;
+        self.install_durable_tip(prepared);
+        Ok(())
+    }
+
+    fn check_commit_parent(&self, prepared: &Prepared) -> Result<()> {
+        ensure!(self.branch.is_empty(), "cannot commit a speculative view");
+        ensure!(
+            prepared.parent == self.tip.id(&self.network),
+            "stale prepared block"
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-commit-pipeline")]
+    pub(crate) fn certified_write(
+        &self,
+        prepared: Arc<Prepared>,
+        records: Vec<(Vec<u8>, Vec<u8>)>,
+        retired: Vec<Range<Vec<u8>>>,
+    ) -> Result<impl FnOnce() -> Result<()> + Send + 'static> {
+        self.check_commit_parent(&prepared)?;
+        let db = Arc::clone(&self.db);
+        let cells = self.cells.clone();
+        let metrics = self.metrics.clone();
+        Ok(move || {
+            sync_with_consensus(
+                &db,
+                &prepared.batch,
+                Some((&cells, &prepared.live)),
+                &records,
+                &retired,
+                metrics.as_deref().map(|m| (m, Purpose::Finality)),
+            )
+        })
+    }
+
+    pub(crate) fn install_durable_tip(&mut self, prepared: &Prepared) {
+        if let Some(index) = &mut self.live_index {
+            index.advance(prepared.next.id(&self.network).unpack(), &prepared.live);
+        }
+        if let Some(index) = &self.cell_nodes {
+            index.advance(&prepared.batch);
+        }
+        self.history = prepared.history.clone();
+        self.tip = prepared.next.clone();
+        self.stake_inputs = Arc::clone(&prepared.stake_inputs);
+        if !prepared.live.is_empty() {
+            self.live_cache
+                .lock()
+                .expect("Live Cell cache")
+                .invalidate(prepared.live.keys());
+        }
+    }
+}
+
+fn decode_extinguished_fees(bytes: &[u8]) -> Result<u64> {
+    let amount = u64::from_le_bytes(bytes.try_into()?);
+    ensure!(amount != 0, "zero extinguished fee record");
+    Ok(amount)
+}
+
+#[derive(Clone, Copy)]
+struct Budget {
+    bytes: u64,
+    cycles: u64,
+    reads: u64,
+    read_bytes: u64,
+    write_bytes: u64,
+}
+
+impl Budget {
+    fn empty() -> Self {
+        Self {
+            bytes: 0,
+            cycles: 0,
+            reads: 0,
+            read_bytes: 0,
+            write_bytes: 0,
+        }
+    }
+
+    fn charge_slot(&mut self, slot: Self, remaining: Self) -> Result<()> {
+        charge(
+            &mut self.bytes,
+            slot.bytes - remaining.bytes,
+            "Keeper block bytes",
+        )?;
+        charge(
+            &mut self.cycles,
+            slot.cycles - remaining.cycles,
+            "Keeper block cycles",
+        )?;
+        charge(
+            &mut self.reads,
+            slot.reads - remaining.reads,
+            "Keeper block reads",
+        )?;
+        charge(
+            &mut self.read_bytes,
+            slot.read_bytes - remaining.read_bytes,
+            "Keeper block read bytes",
+        )?;
+        charge(
+            &mut self.write_bytes,
+            slot.write_bytes - remaining.write_bytes,
+            "Keeper block write bytes",
+        )
+    }
+
+    fn new(limits: Limits) -> Self {
+        Self {
+            bytes: limits.transaction_bytes,
+            cycles: limits.block_cycles,
+            reads: limits.cell_reads,
+            read_bytes: limits.cell_read_bytes,
+            write_bytes: limits.cell_write_bytes,
+        }
+    }
+}
+
+fn charge(remaining: &mut u64, amount: u64, name: &str) -> Result<()> {
+    *remaining = remaining
+        .checked_sub(amount)
+        .with_context(|| format!("{name} exceeded"))?;
+    Ok(())
+}
+
+fn as_key(id: &Byte32) -> Key {
+    id.as_slice().try_into().expect("Byte32")
+}
+
+fn state_key(prefix: u8, namespace: Namespace, id: &Key) -> [u8; 34] {
+    let mut bytes = [0; 34];
+    bytes[..2].copy_from_slice(&[prefix, namespace.tag()]);
+    bytes[2..].copy_from_slice(id);
+    bytes
+}
+
+fn index_key(prefix: u8, suffix: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(1 + suffix.len());
+    bytes.push(prefix);
+    bytes.extend_from_slice(suffix);
+    bytes
+}
+
+fn put_nodes(
+    batch: &mut Batch,
+    namespace: Namespace,
+    nodes: impl IntoIterator<Item = (Key, Option<Vec<u8>>)>,
+) {
+    for (id, value) in nodes {
+        let key = state_key(STATE_NODE, namespace, &id);
+        match value {
+            Some(value) => batch.put_owned(key, node_storage::compact(value)),
+            None => batch.delete(key),
+        }
+    }
+}
+
+fn put_tip(batch: &mut Batch, network: &Byte32, header: &Header, history: &History) {
+    let data = header.encode();
+    let height = header.context.height.to_be_bytes();
+    batch.put(TIP, &data);
+    batch.put(HISTORY, history.encode());
+    batch.put(index_key(HEADER, &height), &data);
+    batch.put(index_key(HEADER_ID, header.id(network).as_slice()), height);
+}
+
+fn timed<T>(run: impl FnOnce() -> Result<T>) -> Result<(T, Duration)> {
+    let started = Instant::now();
+    let result = run()?;
+    Ok((result, started.elapsed()))
+}
+
+fn encode_execution(
+    network: &Byte32,
+    transactions: &[Transaction],
+    receipts: &[Receipt],
+) -> Result<(Vec<u8>, Byte32)> {
+    ensure!(
+        transactions.len() == receipts.len(),
+        "execution item counts differ"
+    );
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&u32::try_from(transactions.len())?.to_le_bytes());
+    let tree = Tree::receipts_with(network.clone(), receipts, |position, receipt| {
+        for item in [transactions[position].as_slice(), receipt] {
+            bytes.extend_from_slice(&u32::try_from(item.len())?.to_le_bytes());
+            bytes.extend_from_slice(item);
+        }
+        Ok(())
+    })?;
+    Ok((bytes, tree.root()))
+}
+
+fn take_u32(cursor: &mut &[u8]) -> Result<u32> {
+    let (prefix, rest) = cursor
+        .split_at_checked(4)
+        .context("truncated execution length")?;
+    *cursor = rest;
+    Ok(u32::from_le_bytes(prefix.try_into()?))
+}
+
+fn take_record<'a>(cursor: &mut &'a [u8]) -> Result<&'a [u8]> {
+    let length = take_u32(cursor)? as usize;
+    let (item, rest) = cursor
+        .split_at_checked(length)
+        .context("truncated execution record")?;
+    *cursor = rest;
+    Ok(item)
+}
+
+enum ReadValue<'a> {
+    Committed(DBVector),
+    Candidate(&'a [u8]),
+}
+
+impl AsRef<[u8]> for ReadValue<'_> {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Committed(value) => value.as_ref(),
+            Self::Candidate(value) => value,
+        }
+    }
+}
+
+impl std::ops::Deref for ReadValue<'_> {
+    type Target = [u8];
+
+    fn deref(&self) -> &Self::Target {
+        self.as_ref()
+    }
+}
+
+type Write = (Vec<u8>, Option<Vec<u8>>);
+
+#[derive(Default)]
+struct Batch {
+    writes: Vec<Write>,
+    index: OnceLock<HashMap<Vec<u8>, usize>>,
+}
+
+impl Batch {
+    fn lookup(&self, key: &[u8]) -> Option<&Option<Vec<u8>>> {
+        let index = self.index.get_or_init(|| {
+            self.writes
+                .iter()
+                .enumerate()
+                .map(|(position, (key, _))| (key.clone(), position))
+                .collect()
+        });
+        index.get(key).map(|&position| &self.writes[position].1)
+    }
+
+    fn put(&mut self, key: impl AsRef<[u8]>, value: impl AsRef<[u8]>) {
+        self.put_owned(key, value.as_ref().to_vec());
+    }
+
+    fn put_owned(&mut self, key: impl AsRef<[u8]>, value: Vec<u8>) {
+        self.writes.push((key.as_ref().to_vec(), Some(value)));
+    }
+
+    fn delete(&mut self, key: impl AsRef<[u8]>) {
+        self.writes.push((key.as_ref().to_vec(), None));
+    }
+}
+
+fn sync_with_consensus(
+    db: &DB,
+    batch: &Batch,
+    live: Option<(&Patricia, &LiveChanges)>,
+    records: &[(Vec<u8>, Vec<u8>)],
+    retired: &[Range<Vec<u8>>],
+    measured: Option<(&StorageMetrics, Purpose)>,
+) -> Result<()> {
+    let mut raw = WriteBatch::default();
+    let mut bytes = measured.map(|_| BatchBytes::new(raw.size_in_bytes()));
+    // Finality keeps created records first, in the original batch order.
+    if let Some((tree, changes)) = live {
+        let mut encoded = Vec::new();
+        for (point, cell) in changes {
+            // The Patricia edit already scheduled actual record deletions.
+            if let Some(cell) = cell {
+                let id = record::cell_key(tree, point);
+                let key = state_key(STATE_RECORD, Namespace::Cells, &id);
+                record::encode_cell_into(point, cell, &mut encoded);
+                raw.put(key, &encoded)?;
+                if let Some(bytes) = &mut bytes {
+                    bytes.add(&key, raw.size_in_bytes());
+                }
+            }
+        }
+    }
+    let mut proposals = BTreeSet::new();
+    for (key, entry) in &batch.writes {
+        if key.starts_with(b"jbody") {
+            proposals.insert(key[1..].as_ref());
+        }
+        match entry {
+            Some(value) => raw.put(key, value)?,
+            None => raw.delete(key)?,
+        }
+        if let Some(bytes) = &mut bytes {
+            bytes.add(key, raw.size_in_bytes());
+        }
+    }
+    for (key, value) in records {
+        let storage_key = index_key(b'j', key);
+        // A prior synchronous write already made this body durable. Preserve
+        // repeated-key ordering within this batch, and always write journal state.
+        if key.starts_with(b"body")
+            && proposals.insert(key.as_slice())
+            && db.get(&storage_key)?.as_deref() == Some(value.as_slice())
+        {
+            continue;
+        }
+        let key = storage_key;
+        raw.put(&key, value)?;
+        if let Some(bytes) = &mut bytes {
+            bytes.add(&key, raw.size_in_bytes());
+        }
+    }
+    for range in retired {
+        let start = index_key(b'j', &range.start);
+        raw.delete_range(&start, &index_key(b'j', &range.end))?;
+        if let Some(bytes) = &mut bytes {
+            bytes.add(&start, raw.size_in_bytes());
+        }
+    }
+    let mut options = WriteOptions::default();
+    options.set_sync(true);
+    let started = measured.map(|_| Instant::now());
+    db.write_opt(&raw, &options)?;
+    if let (Some((metrics, purpose)), Some(bytes), Some(started)) = (measured, bytes, started) {
+        metrics.commit(purpose, bytes, started.elapsed());
+    }
+    Ok(())
+}
+
+#[cfg(all(
+    test,
+    any(
+        feature = "jolteon-admission-pipeline",
+        feature = "jolteon-candidate-pipeline",
+        feature = "jolteon-proposal-pipeline",
+        feature = "native-commitment-pipeline",
+        feature = "native-cell-subtree-parallel"
+    )
+))]
+mod pipeline_store_tests {
+    use super::*;
+
+    fn spec() -> Spec {
+        Spec {
+            vm_crypto_v1: false,
+            chain_id: "admission-snapshot-test".into(),
+            development_validators: vec![],
+            stake: None,
+            bridge: None,
+            lineage_type: None,
+            keeper: None,
+            network: [19; 32].pack(),
+            genesis_time_ms: 1000,
+            capacity: CapacityPolicy {
+                bond_per_byte: 1_000_000,
+                state_overhead: 80,
+            },
+            fees: Default::default(),
+            limits: Limits {
+                transaction_count: 8,
+                transaction_bytes: 1024 * 1024,
+                transaction_cycles: 100_000_000,
+                block_cycles: 300_000_000,
+                cell_reads: 64,
+                cell_read_bytes: 8 * 1024 * 1024,
+                cell_write_bytes: 32 * 1024,
+                header_dep_age: 2,
+            },
+            development_cells: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn wallet_cell_scan_keeps_one_view_after_a_payment_commits() -> Result<()> {
+        use ckb_crypto::secp::Privkey;
+        use ckb_types::{bytes::Bytes, core::ScriptHashType, packed::{CellDep, Script}};
+        use serde_json::json;
+        use stem_ledger::{CellInput, GroupWitness};
+
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let program = test_contract::native_lock(Path::new(env!("CARGO_MANIFEST_DIR")))?;
+        let key = Privkey::from_slice(&[18; 32]);
+        let owner = ckb_hash::blake2b_256(key.pubkey()?.serialize());
+        let lock = Script::new_builder()
+            .code_hash(ckb_hash::blake2b_256(&program)).hash_type(ScriptHashType::Data)
+            .args(Bytes::copy_from_slice(&owner[..20])).build();
+        let other = lock.clone().as_builder().args(Bytes::from_static(b"other")).build();
+        let marker = other.clone().as_builder().args(Bytes::from_static(b"xudt")).build();
+        let spore = other.clone().as_builder().args(Bytes::from_static(b"spore")).build();
+        let funding = |index| OutPoint::new([15; 32].pack(), index);
+        let code_point = OutPoint::new([3; 32].pack(), 0);
+        let bond = Cell::minimum_capacity(&lock, &[], program.len())?;
+        let code = Cell::new(bond, lock.clone(), vec![], program)?;
+        let plain = Cell::new(20_000_000_000, lock.clone(), vec![], Bytes::new())?;
+        let to_other = Cell::new(20_000_000_000, other.clone(), vec![], Bytes::new())?;
+        spec.development_cells = vec![
+            (code_point.clone(), code.clone()),
+            (OutPoint::new([4; 32].pack(), 0), Cell::new(20_000_000_000, lock.clone(), vec![marker.clone()], Bytes::from_static(&[5; 16]))?),
+            (OutPoint::new([5; 32].pack(), 0), Cell::new(20_000_000_000, lock.clone(), vec![spore.clone()], Bytes::from_static(b"Spore payload"))?),
+        ];
+        spec.development_cells.extend((0..512).map(|index| (funding(index), plain.clone())));
+        spec.development_cells.extend((512..4609).map(|index| (funding(index), to_other.clone())));
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        let reader = store.wallet_reader();
+        let db = store.db.clone();
+        let old = db.snapshot();
+        let tx = Transaction::new(
+            vec![CellDep::new_builder().out_point(code_point.clone()).build()],
+            vec![], vec![CellInput::new(funding(0), None)], vec![to_other], vec![],
+        )?;
+        let digest = tx.signing_digest(
+            &spec.network, 0, &lock,
+            |point| Ok(if point == &code_point { code.clone() } else { plain.clone() }),
+            |_| anyhow::bail!("unexpected Header Dep"),
+        )?;
+        let tx = tx.with_witnesses(vec![GroupWitness {
+            group_index: 0, proof_data: Bytes::new(), seal: Bytes::copy_from_slice(&key.sign_recoverable(&digest.unpack())?.serialize()),
+        }])?;
+        store.commit(store.prepare(&[tx], 1001, false)?)?;
+
+        let before = cell_query::read_wallet_snapshot(&old, lock.calc_script_hash(), &WalletFilter::Plain)?;
+        let before_cells = before["cells"].as_array().context("Missing old balance scan")?;
+        assert_eq!(before["height"], 0);
+        assert_eq!(before_cells.len(), 512);
+        let request = |path, kind: Option<Byte32>| json!({
+            "path": path,
+            "profile": {"stem": {"genesis": hex::encode(store.genesis_id.as_slice()),
+                "network": hex::encode(store.network.as_slice()), "host":"stem.invalid", "port":9000}},
+            "key": hex::encode([lock.calc_script_hash().as_slice(), kind.as_ref().map_or(&[][..], |hash| hash.as_slice())].concat()),
+        });
+        stem_wallet_android::with_test_transport(
+            move |kind, body| {
+                assert_eq!(kind, 27);
+                reader.cells(body)
+            },
+            || {
+                let snapshot = |body| stem_wallet_android::request("stem_wallet_cells", body, &[]);
+                let plain = request("/stem/wallet-cells", None);
+                let after = snapshot(plain.clone())?;
+                assert_eq!(after["height"], 1);
+                assert_eq!(after["cells"].as_array().context("Missing current balance scan")?.len(), 511);
+                let mut wrong = plain;
+                wrong["profile"]["stem"]["genesis"] = json!(hex::encode([27; 32]));
+                assert!(snapshot(wrong).is_err());
+                let mut oversized = request("/stem/wallet-cells", None);
+                oversized["key"] = json!(hex::encode(other.calc_script_hash().as_slice()));
+                let error = snapshot(oversized).expect_err("An oversized balance must not be returned partially");
+                assert!(error.to_string().contains("more than 4,096 live Cells"));
+                let wrapped = snapshot(request("/stem/wallet-asset-cells", Some(marker.calc_script_hash())))?;
+                assert_eq!(wrapped["cells"].as_array().context("Missing xUDT scan")?.len(), 512);
+                let objects = snapshot(request("/stem/wallet-spore-cells", Some(spore.calc_script_hash())))?;
+                let objects = objects["cells"].as_array().context("Missing Spore scan")?;
+                assert_eq!(objects.len(), 1);
+                let (point, _) = record::decode_cell(&hex::decode(objects[0].as_str().context("Missing Spore bytes")?)?)?;
+                assert_eq!(point, OutPoint::new([5; 32].pack(), 0));
+                let contains_spent = |value: &serde_json::Value| {
+                    value.as_str().is_some_and(|cell| cell.starts_with(&hex::encode(funding(0).as_slice())))
+                };
+                assert!(before_cells.iter().any(contains_spent));
+                assert!(!after["cells"].as_array().unwrap().iter().any(contains_spent));
+                Ok(())
+            },
+        )
+    }
+
+    #[test]
+    fn wallet_execution_scan_batches_transaction_ids_in_a_committed_range() -> Result<()> {
+        use ckb_crypto::secp::Privkey;
+        use ckb_types::{bytes::Bytes, core::ScriptHashType, packed::{CellDep, Script}};
+        use serde_json::{Value, json};
+        use stem_ledger::{CellInput, GroupWitness};
+
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let program = test_contract::native_lock(Path::new(env!("CARGO_MANIFEST_DIR")))?;
+        let key = Privkey::from_slice(&[18; 32]);
+        let owner = ckb_hash::blake2b_256(key.pubkey()?.serialize());
+        let lock = Script::new_builder().code_hash(ckb_hash::blake2b_256(&program)).hash_type(ScriptHashType::Data)
+            .args(Bytes::copy_from_slice(&owner[..20])).build();
+        let code_point = OutPoint::new([3; 32].pack(), 0);
+        let code = Cell::new(Cell::minimum_capacity(&lock, &[], program.len())?, lock.clone(), vec![], program)?;
+        let cash = Cell::new(20_000_000_000, lock.clone(), vec![], Bytes::new())?;
+        let funding = |index| OutPoint::new([15; 32].pack(), index);
+        spec.development_cells.push((code_point.clone(), code.clone()));
+        spec.development_cells.extend((0..3).map(|index| (funding(index), cash.clone())));
+        let payment = |index| -> Result<Transaction> {
+            let tx = Transaction::new(vec![CellDep::new_builder().out_point(code_point.clone()).build()],
+                vec![], vec![CellInput::new(funding(index), None)], vec![cash.clone()], vec![])?;
+            let digest = tx.signing_digest(&spec.network, 0, &lock,
+                |point| Ok(if point == &code_point { code.clone() } else { cash.clone() }),
+                |_| anyhow::bail!("unexpected Header Dep"))?;
+            tx.with_witnesses(vec![GroupWitness { group_index: 0, proof_data: Bytes::new(),
+                seal: Bytes::copy_from_slice(&key.sign_recoverable(&digest.unpack())?.serialize()) }])
+        };
+        let [first, second, third] = [payment(0)?, payment(1)?, payment(2)?];
+        let id = |tx: &Transaction| format!("0x{}", hex::encode(tx.id(&spec.network).as_slice()));
+        let ids = [id(&first), id(&second), id(&third)];
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        assert_eq!(store.wallet_network()["wallet_execution_scan_v1"], true);
+        store.commit(store.prepare(&[first, second], 1001, false)?)?;
+        let db = store.db.clone();
+        let before = db.snapshot();
+        store.commit(store.prepare(&[third], 1002, false)?)?;
+        let body = [&1u64.to_le_bytes()[..], &2u64.to_le_bytes(), &hex::decode(ids[2].trim_start_matches("0x"))?].concat();
+        let old = wallet_execution::locate(&before, &spec.network, spec.limits.transaction_count, &body)?;
+        assert_eq!(old, json!({"height": 1, "scanned_through": 1, "positions": []}));
+        drop(before);
+        for height in 3..=258 {
+            store.commit(store.prepare(&[], 1000 + height, false)?)?;
+        }
+
+        let request = |from: u64, through: u64, ids: Value| json!({
+            "profile": {"stem": {"genesis": hex::encode(store.genesis_id.as_slice()),
+                "network": hex::encode(store.network.as_slice()), "host":"stem.invalid", "port":9000}},
+            "from": from, "through": through, "ids": ids,
+        });
+        let reader = store.wallet_reader();
+        stem_wallet_android::with_test_transport(
+            move |kind, body| {
+                assert_eq!(kind, 28);
+                reader.execution(body)
+            },
+            || {
+                let scan = |body| stem_wallet_android::request("stem_wallet_execution", body, &[]);
+                let with_unknown = json!([ids[2], ids[0], format!("0x{}", hex::encode([98; 32])), ids[1]]);
+                let first = scan(request(1, 300, with_unknown.clone()))?;
+                assert_eq!(first, json!({"height": 258, "scanned_through": 256, "positions": [
+                    {"id": ids[0], "height": 1, "index": 0}, {"id": ids[1], "height": 1, "index": 1},
+                    {"id": ids[2], "height": 2, "index": 0},
+                ]}));
+                let location = &first["positions"][1];
+                let height = location["height"].as_u64().unwrap();
+                let index = u32::try_from(location["index"].as_u64().unwrap())?;
+                let (proved_height, inclusion) = crate::native_query::query(&store, "/stem/execution", &index.to_le_bytes(), height, true)?;
+                assert_eq!(proved_height, height);
+                let reply: Value = serde_json::from_slice(&inclusion)?;
+                let tx = Transaction::from_slice(&hex::decode(reply["transaction"].as_str().unwrap())?)?;
+                assert_eq!(id(&tx), ids[1]);
+                let receipt = Receipt::decode(&hex::decode(reply["receipt"].as_str().unwrap())?)?;
+                let (tx_path, receipt_path) = stem_ledger::proof::InclusionProof::decode_execution_pair(
+                    &hex::decode(reply["proof"].as_str().unwrap().trim_start_matches("0x"))?,
+                )?;
+                let header = store.header(height)?.context("Missing matched STEM execution Header")?;
+                assert_eq!(tx_path.position, index);
+                assert!(tx_path.verify_execution(&spec.network, &header.execution(), &tx, &receipt_path, &receipt));
+                assert_eq!(scan(request(1, 10, json!(ids)))?["scanned_through"], 2);
+                assert_eq!(scan(request(257, 300, with_unknown.clone()))?,
+                    json!({"height": 258, "scanned_through": 258, "positions": []}));
+                assert_eq!(scan(request(259, 300, with_unknown.clone()))?,
+                    json!({"height": 258, "scanned_through": null, "positions": []}));
+                let mut wrong = request(1, 300, with_unknown);
+                wrong["profile"]["stem"]["genesis"] = json!(hex::encode([27; 32]));
+                assert!(scan(wrong).is_err());
+                assert!(scan(request(1, 300, json!([ids[0], ids[0]]))).is_err());
+                Ok(())
+            },
+        )?;
+        stem_wallet_android::with_test_transport(
+            |_, _| Ok(json!({"height": 258, "scanned_through": 2, "positions": [{"id": "0x".to_owned() + &"ff".repeat(32), "height": 1, "index": 0}]})),
+            || {
+                let body = request(1, 300, json!([ids[0]]));
+                assert!(stem_wallet_android::request("stem_wallet_execution", body, &[]).is_err());
+                Ok(())
+            },
+        )
+    }
+
+    #[cfg(any(
+        feature = "jolteon-admission-pipeline",
+        feature = "jolteon-candidate-pipeline",
+        feature = "jolteon-proposal-pipeline"
+    ))]
+    #[test]
+    fn snapshot_reads_old_tip_during_commit_and_rejects_stale_acquisition() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut store = Store::open(home.path(), &spec(), Retention::Archive)?;
+        let old = store.pinned_view();
+        let expected = store.tip().clone();
+        let next = store.prepare(&[], 1001, false)?;
+        #[cfg(feature = "jolteon-proposal-pipeline")]
+        {
+            let ancestor = Arc::new(store.prepare(&[], 1001, false)?);
+            let (transactions, proposal) = old
+                .build_proposal(
+                    &[ancestor.clone()],
+                    Vec::new(),
+                    1002,
+                    1024,
+                    &mut ProposalScan::default(),
+                    false,
+                )?
+                .context("missing proposal snapshot")?;
+            let reference = store.on_branch(&[ancestor], |view| view.prepare(&[], 1002, false))?;
+            assert!(transactions.is_empty());
+            assert_eq!(proposal.header(), reference.header());
+            assert_eq!(proposal.receipts(), reference.receipts());
+        }
+        let observed = old.with_snapshot(|read| {
+            store.commit(next)?;
+            let bytes = read.read(TIP)?.context("missing snapshot tip")?;
+            Header::decode(&bytes)
+        })?;
+        assert_eq!(observed.as_ref(), Some(&expected));
+        assert_eq!(store.tip().context.height, 1);
+        assert!(old.with_snapshot(|_| Ok(()))?.is_none());
+        #[cfg(feature = "jolteon-proposal-pipeline")]
+        assert!(
+            old.build_proposal(&[], Vec::new(), 1002, 1024, &mut ProposalScan::default(), false)?
+                .is_none()
+        );
+        let fresh = store.pinned_view();
+        assert_eq!(
+            fresh.with_snapshot(|read| Ok(read.tip().clone()))?.as_ref(),
+            Some(store.tip())
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-cross-block-pipeline")]
+    #[test]
+    fn resident_index_uses_rocksdb_for_a_superseded_pinned_reader() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let point = OutPoint::new([24; 32].pack(), 0);
+        let cell = Cell::new(20_000_000_000, ckb_types::packed::Script::default(), vec![], bytes::Bytes::new())?;
+        spec.development_cells.push((point.clone(), cell.clone()));
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        store.enable_live_cell_index(NonZeroUsize::new(2).unwrap())?;
+        let pinned = store.pinned_view();
+        let next = store.prepare(&[], 1001, false)?;
+        pinned.with_snapshot(|view| {
+            assert!(view.live_index.as_ref().unwrap().resident());
+            store.commit(next)?;
+            assert!(!view.live_index.as_ref().unwrap().resident());
+            assert_eq!(view.live_cell(&point)?.context("old Cell missing")?.cell.as_slice(), cell.as_slice());
+            Ok(())
+        })?.context("old snapshot missing")?;
+        let status = store.live_cell_index_status().unwrap();
+        assert_eq!(status.fallbacks, 1);
+        assert_eq!(status.entries, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn cell_node_index_recovers_checked_bytes_and_preserves_pinned_reads() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let point = OutPoint::new([37; 32].pack(), 0);
+        spec.development_cells.push((
+            point,
+            Cell::new(20_000_000_000, ckb_types::packed::Script::default(), vec![], bytes::Bytes::new())?,
+        ));
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        let root: Key = store.tip.state.cell_root.unpack();
+        let key = state_key(STATE_NODE, Namespace::Cells, &root);
+        let original = store.db.get(key)?.context("missing test root")?.to_vec();
+        let mut corrupt = original.clone();
+        *corrupt.last_mut().unwrap() ^= 1;
+        store.db.put(key, corrupt)?;
+        let budget = NonZeroUsize::new(1).unwrap();
+        assert!(store.enable_cell_node_index(budget).unwrap_err().to_string().contains("corrupt committed Cell node"));
+        store.db.put(key, original)?;
+        store.enable_cell_node_index(budget)?;
+        let index = store.cell_nodes.as_ref().unwrap();
+        let snapshot = store.db.snapshot();
+        let mut options = ReadOptions::default();
+        options.set_snapshot(&snapshot);
+        let mut pinned = store.read_view(&[]);
+        pinned.read_options = Arc::new(options);
+        let cached = pinned.node(Namespace::Cells, &root)?.context("missing index hit")?;
+        let mut retired = Batch::default();
+        retired.delete(key);
+        store.db.delete(key)?;
+        index.advance(&retired);
+        assert!(store.node(Namespace::Cells, &root)?.is_none());
+        let old = pinned.node(Namespace::Cells, &root)?.context("missing old snapshot node")?;
+        assert_eq!(cached.as_ref(), old.as_ref());
+        let status = store.cell_node_index_status().unwrap();
+        assert_eq!((status.hits, status.misses), (1, 2));
+        Ok(())
+    }
+
+    #[test]
+    fn cell_node_index_budget_preserves_authenticated_database_reads() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let cell = Cell::new(
+            20_000_000_000,
+            ckb_types::packed::Script::default(),
+            vec![],
+            bytes::Bytes::new(),
+        )?;
+        let txid = [38; 32].pack();
+        for index in 0..4096 {
+            spec.development_cells.push((OutPoint::new(txid.clone(), index), cell.clone()));
+        }
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        store.enable_cell_node_index(NonZeroUsize::new(1).unwrap())?;
+        let status = store.cell_node_index_status().unwrap();
+        assert!(!status.active && status.accounted_bytes == 0 && status.nodes == 0);
+        let point = OutPoint::new(txid, 4095);
+        let (found, proof) = store.prove_cell(&point)?;
+        let root: Key = store.tip().state.cell_root.unpack();
+        assert!(record::verify_cell(&store.cells, &root, &point, found.as_ref(), &proof));
+        assert_eq!(found.context("missing database-backed proof")?.cell.as_slice(), cell.as_slice());
+        Ok(())
+    }
+
+    #[test]
+    fn resident_index_rejects_valid_records_outside_the_durable_commitment() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut store = Store::open(home.path(), &spec(), Retention::Archive)?;
+        let point = OutPoint::new([25; 32].pack(), 0);
+        let cell = LiveCell {
+            cell: Cell::new(20_000_000_000, ckb_types::packed::Script::default(), vec![], bytes::Bytes::new())?,
+            origin: Origin::new(&store.network, &store.tip.context),
+        };
+        store.db.put(store.live_cell_key(&point), record::encode_cell(&point, &cell))?;
+        let error = store.enable_live_cell_index(NonZeroUsize::new(2).unwrap()).unwrap_err();
+        assert!(error.to_string().contains("authenticated Cell root"));
+        assert!(store.live_cell_index_status().is_none());
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-cross-block-pipeline")]
+    #[test]
+    fn late_worker_can_open_only_the_expected_durable_prefix() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut store = Store::open(home.path(), &spec(), Retention::Recent(2))?;
+        let pinned = store.pinned_view();
+        let first = Arc::new(store.prepare(&[], 1001, false)?);
+        let fork = Arc::new(store.prepare(&[], 1002, false)?);
+        let second = Arc::new(store.on_branch(std::slice::from_ref(&first), |view| {
+            view.prepare(&[], 1003, false)
+        })?);
+        let branch = [first.clone(), second.clone()];
+        let build = |branch: &[_], committing| {
+            pinned.build_proposal(
+                branch,
+                Vec::new(),
+                1004,
+                1024,
+                &mut ProposalScan::default(),
+                committing,
+            )
+        };
+        let (_, before) = build(&branch, true)?.context("missing old snapshot result")?;
+        store.commit_certified(&first, &[], &[])?;
+        assert!(build(&branch, false)?.is_none());
+        assert!(build(&[fork, second.clone()], true)?.is_none());
+
+        let (_, late) = build(&branch, true)?.context("exact prefix should rebase")?;
+        assert_eq!(before.header(), late.header());
+        assert_eq!(before.receipts(), late.receipts());
+        assert_eq!(before.batch.writes, late.batch.writes);
+        let follower = pinned
+            .prepare_candidate(&branch, &[], 1004, true)?
+            .context("Follower should open the same exact prefix")?;
+        assert_eq!(before.header(), follower.header());
+        assert_eq!(before.batch.writes, follower.batch.writes);
+        store.commit_certified(&second, &[], &[])?;
+        assert!(build(&branch, true)?.is_none());
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-proposal-pipeline")]
+    #[test]
+    fn proposal_scan_distinguishes_spent_inputs_and_block_cycles() -> Result<()> {
+        use ckb_crypto::secp::Privkey;
+        use ckb_types::{
+            bytes::Bytes,
+            packed::{CellDep, Script},
+        };
+        use stem_ledger::{CellInput, GroupWitness};
+
+        let path = tempfile::tempdir()?;
+        let mut spec = spec();
+        let program = test_contract::native_lock(Path::new(env!("CARGO_MANIFEST_DIR")))?;
+        let key = Privkey::from_slice(&[18; 32]);
+        let signer = ckb_hash::blake2b_256(key.pubkey()?.serialize());
+        let lock = Script::new_builder()
+            .code_hash(ckb_hash::blake2b_256(&program))
+            .hash_type(ckb_types::core::ScriptHashType::Data)
+            .args(Bytes::copy_from_slice(&signer[..20]))
+            .build();
+        let code_point = OutPoint::new([3; 32].pack(), 0);
+        let bond = Cell::minimum_capacity(&lock, &[], program.len())?;
+        let code = Cell::new(bond, lock.clone(), vec![], program)?;
+        let reserve = Cell::new(20_000_000_000, lock.clone(), vec![], Bytes::new())?;
+        let points = [4u8, 5, 6, 7, 8].map(|id| OutPoint::new([id; 32].pack(), 0));
+        spec.development_cells = vec![
+            (code_point.clone(), code.clone()),
+            (points[0].clone(), reserve.clone()),
+            (points[1].clone(), reserve.clone()),
+            (points[3].clone(), reserve.clone()),
+            (points[4].clone(), reserve.clone()),
+        ];
+        let signed = |point: &OutPoint| -> Result<Transaction> {
+            let tx = Transaction::new(
+                vec![CellDep::new_builder().out_point(code_point.clone()).build()],
+                vec![],
+                vec![CellInput::new(point.clone(), None)],
+                vec![reserve.clone()],
+                vec![],
+            )?;
+            let digest = tx.signing_digest(
+                &spec.network,
+                0,
+                &lock,
+                |wanted| Ok(if wanted == &code_point { code.clone() } else { reserve.clone() }),
+                |_| anyhow::bail!("unexpected Header Dep"),
+            )?;
+            tx.with_witnesses(vec![GroupWitness {
+                group_index: 0,
+                proof_data: Bytes::new(),
+                seal: Bytes::copy_from_slice(&key.sign_recoverable(&digest.unpack())?.serialize()),
+            }])
+        };
+        let first = signed(&points[0])?;
+        let second = signed(&points[1])?;
+        let missing = signed(&points[2])?;
+        let third = signed(&points[3])?;
+        let fourth = signed(&points[4])?;
+        let store = Store::open(path.path(), &spec, Retention::Archive)?;
+        let parent = Arc::new(store.prepare(std::slice::from_ref(&first), 1001, false)?);
+        let mut scan = ProposalScan { priority_candidates: 3, ..ProposalScan::default() };
+        let (selected, proposal) = store
+            .pinned_view()
+            .build_proposal(
+                &[parent.clone()],
+                vec![first.clone(), missing, second.clone(), second.clone()],
+                1002,
+                4096,
+                &mut scan,
+                false,
+            )?
+            .context("missing proposal snapshot")?;
+        let expected = store.on_branch(&[parent], |view| {
+            view.prepare(std::slice::from_ref(&second), 1002, false)
+        })?;
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].as_slice(), second.as_slice());
+        assert_eq!(proposal.header(), expected.header());
+        assert_eq!(proposal.receipts(), expected.receipts());
+        assert_eq!(
+            (scan.inspected, scan.selected, scan.spent_in_parent, scan.spent_in_proposal),
+            (4, 1, 1, 1)
+        );
+        #[cfg(feature = "jolteon-aged-proposal-selection")]
+        assert_eq!(
+            (scan.priority_inspected, scan.priority_selected, scan.priority_spent_in_parent, scan.priority_spent_in_proposal),
+            (3, 1, 1, 0)
+        );
+
+        spec.limits.transaction_cycles = expected.receipts()[0].cycles + 1;
+        spec.limits.block_cycles = spec.limits.transaction_cycles;
+        let cold_path = tempfile::tempdir()?;
+        let mut limited = Store::open(cold_path.path(), &spec, Retention::Archive)?;
+        limited.check(&second)?;
+        let mut scan = ProposalScan { priority_candidates: 2, ..ProposalScan::default() };
+        let (selected, proposal) = limited.build_proposal_measured(
+            [&first, &second, &third, &fourth],
+            1001,
+            4096,
+            &mut scan,
+            Some(2),
+        )?;
+        assert_eq!(
+            (scan.inspected, scan.selected, scan.block_cycle_rejections, scan.cycle_scan_stops),
+            (3, 1, 2, 1)
+        );
+        #[cfg(feature = "jolteon-aged-proposal-selection")]
+        assert_eq!((scan.priority_inspected, scan.priority_selected, scan.priority_cycle_rejections), (2, 1, 1));
+        assert_eq!(selected[0].as_slice(), first.as_slice());
+        let reference = limited.prepare(std::slice::from_ref(&first), 1001, false)?;
+        assert_eq!(proposal.header(), reference.header());
+        assert_eq!(proposal.receipts(), reference.receipts());
+        limited.commit(proposal)?;
+        assert!(limited.prepare(std::slice::from_ref(&fourth), 1002, false).is_ok());
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-candidate-pipeline")]
+    #[test]
+    fn shared_prefix_proofs_reduce_rocksdb_snapshot_reads() -> Result<()> {
+        use bytes::Bytes;
+        use ckb_types::packed::Script;
+
+        const CELLS: u32 = 16_384;
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let lock = Script::default();
+        let capacity = Cell::minimum_capacity(&lock, &[], 0)? + 1_000_000_000;
+        let cell = Cell::new(capacity, lock, vec![], Bytes::new())?;
+        let point = |index| OutPoint::new([44; 32].pack(), index);
+        spec.development_cells = (0..CELLS).map(|index| (point(index), cell.clone())).collect();
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        store.db.flush()?;
+        let points: Vec<_> = (0..1024)
+            .rev()
+            .map(|index| {
+                if index % 4 == 0 {
+                    point(CELLS + index)
+                } else {
+                    point((index * 17) % 8192)
+                }
+            })
+            .collect();
+        let pinned = store.pinned_view();
+        let first = points[0].clone();
+        let root = Tree::transactions(store.network().clone(), &[])?.root();
+        let context = HeaderContext::after(store.network(), store.tip(), 1001, root)?;
+        let mut overlay = store.overlay(None);
+        overlay.live.insert(first.clone(), None);
+        let next = store.finish_block(context, overlay, &[], Vec::new(), 0, 0, false)?;
+        pinned.with_snapshot(|view| {
+            let root = as_key(&view.tip.state.cell_root);
+            let keys: Vec<_> = points
+                .iter()
+                .map(|point| record::cell_key(&view.cells, point))
+                .collect();
+            let measure = |batch| -> Result<_> {
+                let mut reads = 0;
+                let mut tree = view.cells.edit(root, |id| {
+                    reads += 1;
+                    view.node(Namespace::Cells, id)
+                });
+                let proofs = if batch {
+                    tree.prove_many(&keys)?
+                } else {
+                    keys.iter()
+                        .map(|key| tree.prove(key))
+                        .collect::<Result<Vec<_>>>()?
+                };
+                Ok((proofs, reads))
+            };
+            let (serial, reads) = measure(false)?;
+            let (shared, batch_reads) = measure(true)?;
+            assert_eq!(serial, shared);
+            assert!(batch_reads < reads);
+            store.commit(next)?;
+            for ((key, (value, expected)), (point, (cell, actual))) in keys.iter()
+                .zip(serial)
+                .zip(points.iter().zip(view.prove_cells(&points)?))
+            {
+                assert_eq!(actual.encode()?, expected.encode()?);
+                assert_eq!(
+                    cell.as_ref().map(|cell| record::cell_value(&view.cells, point, cell)),
+                    value
+                );
+                assert!(view.cells.verify(&root, key, value.as_ref(), &actual));
+            }
+            println!("RocksDB snapshot node reads for 1024 proofs: {reads} single, {batch_reads} batched");
+            Ok(())
+        })?.context("missing Cell proof snapshot")?;
+        assert!(store.prove_cells(&[first])?[0].0.is_none());
+        Ok(())
+    }
+
+    #[cfg(feature = "jolteon-commit-pipeline")]
+    #[test]
+    fn certified_write_moves_the_durable_header_and_journal_together() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let spec = spec();
+        let mut store = Store::open(home.path(), &spec, Retention::Archive)?;
+        let pinned = store.pinned_view();
+        let prepared = Arc::new(store.prepare(&[], 1001, false)?);
+        let records = vec![(b"state".to_vec(), b"next journal".to_vec())];
+        let write = store.certified_write(Arc::clone(&prepared), records.clone(), vec![])?;
+        assert!(store.header(1)?.is_none());
+        assert!(store.consensus_record(b"state")?.is_none());
+        let snapshot = pinned.with_snapshot(|view| {
+            std::thread::spawn(write)
+                .join()
+                .map_err(|_| anyhow::anyhow!("certified write panicked"))??;
+            assert!(view.header(1)?.is_none());
+            assert!(view.consensus_record(b"state")?.is_none());
+            Ok(view.tip().clone())
+        })?;
+        assert_eq!(snapshot.as_ref(), Some(store.tip()));
+        store.install_durable_tip(&prepared);
+        assert_eq!(store.tip(), prepared.header());
+        assert!(store.certified_write(prepared, Vec::new(), Vec::new()).is_err());
+        drop(store);
+        drop(pinned);
+        let reopened = Store::open(home.path(), &spec, Retention::Archive)?;
+        assert_eq!(reopened.tip().context.height, 1);
+        assert_eq!(reopened.consensus_record(b"state")?.unwrap(), records[0].1);
+        Ok(())
+    }
+
+    #[cfg(any(feature = "native-commitment-pipeline", feature = "native-cell-subtree-parallel"))]
+    #[test]
+    fn namespace_commitments_keep_the_ordered_write_batch() -> Result<()> {
+        use bytes::Bytes;
+        use ckb_types::packed::Script;
+        use stem_ledger::CellInput;
+
+        let home = tempfile::tempdir()?;
+        let mut spec = spec();
+        let lock = Script::default();
+        let capacity = Cell::minimum_capacity(&lock, &[], 0)? + 1_000_000_000;
+        let cell = Cell::new(capacity, lock, vec![], Bytes::new())?;
+        let spent = (0..400)
+            .map(|index| OutPoint::new([41; 32].pack(), index))
+            .collect::<Vec<_>>();
+        spec.development_cells
+            .extend(spent.iter().cloned().map(|point| (point, cell.clone())));
+        let store = Store::open(home.path(), &spec, Retention::Archive)?;
+        let execution = (0..256)
+            .map(|index| {
+                Transaction::new(
+                    vec![],
+                    vec![],
+                    vec![CellInput::new(OutPoint::new([43; 32].pack(), index), None)],
+                    vec![cell.clone()],
+                    vec![],
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let context = HeaderContext::after(
+            store.network(),
+            store.tip(),
+            1001,
+            Tree::transactions(store.network().clone(), &execution)?.root(),
+        )?;
+        let build = |view: &Store, parallel| {
+            let mut overlay = view.overlay(None);
+            let origin = Origin::new(view.network(), &context);
+            for (index, point) in spent.iter().enumerate() {
+                overlay.live.insert(point.clone(), None);
+                overlay.live.insert(
+                    OutPoint::new([42; 32].pack(), index as u32),
+                    Some(LiveCell {
+                        cell: cell.clone(),
+                        origin: origin.clone(),
+                    }),
+                );
+            }
+            let receipts = vec![
+                Receipt {
+                    fee: 100,
+                    cycles: 200,
+                    protocol_result: Bytes::new(),
+                };
+                execution.len()
+            ];
+            view.finish_block(
+                context.clone(),
+                overlay,
+                &execution,
+                receipts,
+                0,
+                25_600,
+                parallel,
+            )
+        };
+        let serial = build(&store, false)?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build()?;
+        let parallel = pool.install(|| build(&store, true))?;
+        assert!(!serial.batch.writes.is_empty());
+        assert_eq!(serial.batch.writes, parallel.batch.writes);
+        assert_eq!(serial.header().encode(), parallel.header().encode());
+        #[cfg(all(feature = "native-cell-subtree-parallel", feature = "jolteon-commit-pipeline"))]
+        {
+            let pinned = store.pinned_view();
+            let write = store.certified_write(Arc::new(parallel), Vec::new(), Vec::new())?;
+            let from_snapshot = pinned
+                .with_snapshot(|old| {
+                    std::thread::spawn(write)
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("certified write panicked"))??;
+                    pool.install(|| build(old, true))
+                })?
+                .context("missing snapshot for the old parent")?;
+            assert_eq!(from_snapshot.batch.writes, serial.batch.writes);
+            assert_eq!(from_snapshot.header(), serial.header());
+            assert!(pinned.with_snapshot(|_| Ok(()))?.is_none());
+        }
+        Ok(())
+    }
+}

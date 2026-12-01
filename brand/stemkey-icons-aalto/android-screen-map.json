@@ -1,0 +1,2208 @@
+{
+  "schemaVersion": 1,
+  "assetRegistry": "icons.json",
+  "scope": "StemKey Android Compose",
+  "auditDateLocal": "2026-11-30",
+  "auditedRouteCount": 62,
+  "controlsAcrossScreens": 239,
+  "policies": {
+    "placementSizesDp": {
+      "navigation": 24,
+      "leadingRow": 20,
+      "leadingButton": 18,
+      "iconOnly": "18–20",
+      "state": "16–18",
+      "trailing": 16,
+      "placeholder": 24
+    },
+    "hitTargetDp": 48,
+    "iconLabelGapDp": 8,
+    "palette": {
+      "light": {
+        "normal": "#41556D",
+        "selected": "#264E94",
+        "error": "#A13646",
+        "disabledInk": "#51667F"
+      },
+      "dark": {
+        "normal": "#BBC9DC",
+        "selected": "#ACC8F7",
+        "error": "#FFB0BA",
+        "disabledInk": "#A4B4C7"
+      }
+    },
+    "minMeaningfulContrast": 3,
+    "measuredMinimumContrast": {
+      "light": {
+        "normal": 6.29,
+        "selected": 6.64,
+        "error": 5.51
+      },
+      "dark": {
+        "normal": 6.82,
+        "selected": 6.75,
+        "error": 6.64
+      }
+    },
+    "state": {
+      "navigation": "Regular + label, matching Fill and 2dp mark when selected. Selected semantics updated with route.",
+      "disabled": "Same glyph and bounds. Use component disabled ink and disabled semantics. Keep reason explicit.",
+      "focus": "Use parent component’s focus cue. Do not add a separate focus stop for a decorative glyph.",
+      "announcement": "Use localized content descriptions on icon-only buttons, null on redundant child glyphs. Copy success uses visible text or polite live region.",
+      "direction": "Arrows represent movement relative to the active account. Mirror hierarchical back/caret in RTL. Keep transfer meanings and labels fixed.",
+      "copy": "Copy full underlying value. At most one copy action per object on the current screen.",
+      "security": "Preserve confirmation verbs and status texts. A filled or green glyph never implies settlement for an unconfirmed action."
+    }
+  },
+  "screens": {
+    "navigation": {
+      "routes": [
+        "ASSETS",
+        "SPACES",
+        "ACTIVITY",
+        "APPS",
+        "SETTINGS"
+      ],
+      "source": [
+        "MainActivity.kt:WalletNavigationLayout",
+        "MainActivity.kt:WalletTabIcon"
+      ],
+      "controls": [
+        {
+          "role": "nav.assets",
+          "canonicalId": "wallet",
+          "drawable": "stemkey_ic_wallet",
+          "position": "navigation",
+          "sizeDp": 24,
+          "selectedCanonicalId": "wallet",
+          "selectedDrawable": "stemkey_ic_wallet"
+        },
+        {
+          "role": "nav.spaces",
+          "canonicalId": "users-three",
+          "drawable": "stemkey_ic_users_three",
+          "position": "navigation",
+          "sizeDp": 24,
+          "selectedCanonicalId": "users-three",
+          "selectedDrawable": "stemkey_ic_users_three"
+        },
+        {
+          "role": "nav.activity",
+          "canonicalId": "list-bullets",
+          "drawable": "stemkey_ic_list_bullets",
+          "position": "navigation",
+          "sizeDp": 24,
+          "selectedCanonicalId": "list-bullets",
+          "selectedDrawable": "stemkey_ic_list_bullets"
+        },
+        {
+          "role": "nav.apps",
+          "canonicalId": "squares-four",
+          "drawable": "stemkey_ic_squares_four",
+          "position": "navigation",
+          "sizeDp": 24,
+          "selectedCanonicalId": "squares-four",
+          "selectedDrawable": "stemkey_ic_squares_four"
+        },
+        {
+          "role": "nav.settings",
+          "canonicalId": "gear-six",
+          "drawable": "stemkey_ic_gear_six",
+          "position": "navigation",
+          "sizeDp": 24,
+          "selectedCanonicalId": "gear-six",
+          "selectedDrawable": "stemkey_ic_gear_six"
+        }
+      ],
+      "textAndDensity": "保留五个标签、底栏或宽屏栏的当前项标记、真实审批计数。只读钱包只显示资产和交易动态。"
+    },
+    "home": {
+      "routes": [
+        "ASSETS"
+      ],
+      "source": [
+        "MainActivity.kt:Assets",
+        "MainActivity.kt:AssetBalanceRow",
+        "MainActivity.kt:AssetChainPicker",
+        "BackupScreens.kt:RecoveryCopyCard"
+      ],
+      "controls": [
+        {
+          "role": "asset.send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.library",
+          "canonicalId": "stack",
+          "drawable": "stemkey_ic_stack",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.bridge",
+          "canonicalId": "arrows-left-right",
+          "drawable": "stemkey_ic_arrows_left_right",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.cells",
+          "canonicalId": "cube",
+          "drawable": "stemkey_ic_cube",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.staking",
+          "canonicalId": "coins",
+          "drawable": "stemkey_ic_coins",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.markets",
+          "canonicalId": "chart-line-up",
+          "drawable": "stemkey_ic_chart_line_up",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        }
+      ],
+      "textAndDensity": "余额链标沿用 Stem 与 CKB 素材。保留金额、区块高度、网络状态、备份提示，以及链选择器的链名和余额。列表触控区已有右端入口时，每行只用一个尾标。"
+    },
+    "send": {
+      "routes": [
+        "SEND"
+      ],
+      "source": [
+        "MainActivity.kt:Send",
+        "MainActivity.kt:RecipientActions",
+        "MainActivity.kt:NetworkFeeEditor",
+        "BatchPaymentScreens.kt"
+      ],
+      "controls": [
+        {
+          "role": "action.paste",
+          "canonicalId": "clipboard",
+          "drawable": "stemkey_ic_clipboard",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.scan",
+          "canonicalId": "scan",
+          "drawable": "stemkey_ic_scan",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "recipient.open",
+          "canonicalId": "address-book",
+          "drawable": "stemkey_ic_address_book",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.payment_asset_picker",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18,
+          "condition": "Shown when the maximum amount cannot load its funding Cells."
+        },
+        {
+          "role": "action.add",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "每个收款人表单的粘贴、扫码、收款人共用一组入口。费用编辑、批量选择与添加资产按内部字段名呈现。填写完成后的继续核对和删除整条流转保留直白的动词。金额、精度、资产网络及因余额或配置不足导致的禁用原因保留文字。"
+    },
+    "receive": {
+      "routes": [
+        "RECEIVE",
+        "TOKEN_RECEIVE",
+        "SPACE_RECEIVE"
+      ],
+      "source": [
+        "PaymentRequestScreens.kt:ReceiveAddress",
+        "PaymentRequestScreens.kt:ReceiveQrModes",
+        "SharedSpaceScreens.kt"
+      ],
+      "controls": [
+        {
+          "role": "detail.copy",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "leading",
+          "sizeDp": 18,
+          "contextLabel": {
+            "zh-Hans": "复制地址 / 复制付款链接",
+            "en": "Copy address / Copy payment link"
+          }
+        },
+        {
+          "role": "detail.copied",
+          "canonicalId": "check",
+          "drawable": "stemkey_ic_check",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.share",
+          "canonicalId": "share-network",
+          "drawable": "stemkey_ic_share_network",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.external",
+          "canonicalId": "arrow-square-out",
+          "drawable": "stemkey_ic_arrow_square_out",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "地址与付款请求模式保留文字；QR 已在本页时无需在其标题再放 QR 图形。复制地址与分享付款请求各配明确标签。二维码使用真实编码，收款网络沿用链标。"
+    },
+    "scan": {
+      "routes": [],
+      "source": [
+        "ScanQrSheet.kt"
+      ],
+      "controls": [
+        {
+          "role": "asset.scan",
+          "canonicalId": "scan",
+          "drawable": "stemkey_ic_scan",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.open_file",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        }
+      ],
+      "textAndDensity": "保留扫码框与其辅助语义、相机权限说明、读取失败的原因。扫码和从文件打开各是一个入口。"
+    },
+    "payment_review": {
+      "routes": [],
+      "source": [
+        "MainActivity.kt:Review",
+        "PaymentReviewScreens.kt:ReviewSigningAccount",
+        "PaymentReviewScreens.kt:PaymentDebitSummary",
+        "PaymentReviewScreens.kt:PaymentFundingSection"
+      ],
+      "controls": [
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.accounts",
+          "canonicalId": "user-circle",
+          "drawable": "stemkey_ic_user_circle",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        }
+      ],
+      "textAndDensity": "核对、返回修改和最终签名/广播的主按钮采用明确文字，主按钮标签需写明实际动作。净扣减、收款人分项、手续费、签名者、受约束信息和风险提示保持正文。付款 Cell 明细在核对页与收据中使用同一控件，输入和排除项分别按序号为复制按钮命名。签名账户行的账户符号只出现一次。"
+    },
+    "recipient_picker": {
+      "routes": [],
+      "source": [
+        "MainActivity.kt:RecipientPicker",
+        "MainActivity.kt:RecipientRow"
+      ],
+      "controls": [
+        {
+          "role": "recipient.search",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "fieldLeading",
+          "sizeDp": 18
+        },
+        {
+          "role": "recipient.add",
+          "canonicalId": "user-plus",
+          "drawable": "stemkey_ic_user_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.clear",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "leading",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        }
+      ],
+      "textAndDensity": "已保存收款人、我的账户、近期地址用文字分组，保留完整可识别的名称和地址。每行的编辑、保存、移除和返回保留文字；只有改用图标按钮时才使用共享的编辑或清除语义和对象化标签。"
+    },
+    "account_picker": {
+      "routes": [],
+      "source": [
+        "MainActivity.kt:AccountPicker",
+        "WatchScreens.kt:WatchAccountEditor"
+      ],
+      "controls": [
+        {
+          "role": "wallet.search_accounts",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "fieldLeading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.add_account",
+          "canonicalId": "user-plus",
+          "drawable": "stemkey_ic_user_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.add_watch",
+          "canonicalId": "eye",
+          "drawable": "stemkey_ic_eye",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.wallets",
+          "canonicalId": "wallet",
+          "drawable": "stemkey_ic_wallet",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.confirm_status",
+          "canonicalId": "check",
+          "drawable": "stemkey_ic_check",
+          "position": "state",
+          "sizeDp": 16,
+          "condition": "An optional replacement for a redundant selected cue. Do not duplicate a radio indicator."
+        }
+      ],
+      "textAndDensity": "签名账户与只读账户用分组文字。当前项只用现有选中语义和说明，必要时补 16dp check，不与单选件叠放。重命名、编辑、完成、保存与移除只读账户保留文字。"
+    },
+    "wallet_library": {
+      "routes": [
+        "WALLETS"
+      ],
+      "source": [
+        "WalletLibraryScreen.kt:WalletLibraryPage",
+        "WalletLibraryScreen.kt:RecoveryConfirmation"
+      ],
+      "controls": [
+        {
+          "role": "wallet.add_wallet",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "钱包列表保留现有单选指示、名称和账户状态。重命名、删除本机钱包、确认已保存恢复材料、密码及取消保留文字；此流程的破坏性动作必须写明对象和后果。"
+    },
+    "gate": {
+      "routes": [],
+      "source": [
+        "MainActivity.kt:Gate"
+      ],
+      "controls": [
+        {
+          "role": "wallet.unlock",
+          "canonicalId": "lock-simple-open",
+          "drawable": "stemkey_ic_lock_simple_open",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.add_wallet",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.restore",
+          "canonicalId": "archive",
+          "drawable": "stemkey_ic_archive",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.biometric",
+          "canonicalId": "fingerprint",
+          "drawable": "stemkey_ic_fingerprint",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.passkey",
+          "canonicalId": "key",
+          "drawable": "stemkey_ic_key",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.language",
+          "canonicalId": "translate",
+          "drawable": "stemkey_ic_translate",
+          "position": "leading",
+          "sizeDp": 20
+        }
+      ],
+      "textAndDensity": "密码输入、恢复短语、重新输入、备份确认和解锁失败原因保留原有文字。生物识别与 Passkey 入口只在原有能力可用时显示；使用同组动作内的一个图形密度。"
+    },
+    "activity": {
+      "routes": [
+        "ACTIVITY",
+        "ASSET_ACTIVITY"
+      ],
+      "source": [
+        "ActivityScreen.kt:ActivityWorkspace",
+        "ActivityScreen.kt:IndexedActivityRow",
+        "ActivityScreen.kt:AccountActivity",
+        "MainActivity.kt:ActivityTimeline"
+      ],
+      "controls": [
+        {
+          "role": "action.search",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 20,
+          "condition": "The activity search and filter panel is open."
+        },
+        {
+          "role": "action.clear",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "activity.in",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 16
+        },
+        {
+          "role": "activity.in",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.out",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.out",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 16
+        }
+      ],
+      "textAndDensity": "顶部放大镜展开网络、账户、方向和搜索；收起时仅显示当前生效的筛选。方向选项使用 16dp 图标和文字，已明确为收到或发出的链上记录使用 18dp 方向图标。净变化为零或方向未知时保留文字。数额未知时，只有一侧输入或输出能确定方向才用方向图标。列表每行至多一个前导图标。交易金额、正负号、发生时间、区块和日期组保留文字。"
+    },
+    "activity_detail": {
+      "routes": [
+        "ACTIVITY_DETAIL"
+      ],
+      "source": [
+        "ActivityScreen.kt:ActivityDetailHeading",
+        "MainActivity.kt:ReceiptDetails",
+        "MainActivity.kt:ReceiptTimeline"
+      ],
+      "controls": [
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.external",
+          "canonicalId": "arrow-square-out",
+          "drawable": "stemkey_ic_arrow_square_out",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "detail.copy_id",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "activity.unknown",
+          "canonicalId": "warning",
+          "drawable": "stemkey_ic_warning",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.submitted",
+          "canonicalId": "paper-plane-tilt",
+          "drawable": "stemkey_ic_paper_plane_tilt",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.rejected",
+          "canonicalId": "x-circle",
+          "drawable": "stemkey_ic_x_circle",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.expired",
+          "canonicalId": "timer",
+          "drawable": "stemkey_ic_timer",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "activity.settled",
+          "canonicalId": "check-circle",
+          "drawable": "stemkey_ic_check_circle",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.confirmed",
+          "canonicalId": "check-circle",
+          "drawable": "stemkey_ic_check_circle",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.pending",
+          "canonicalId": "clock",
+          "drawable": "stemkey_ic_clock",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.error",
+          "canonicalId": "x-circle",
+          "drawable": "stemkey_ic_x_circle",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.attention",
+          "canonicalId": "warning",
+          "drawable": "stemkey_ic_warning",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.syncing",
+          "canonicalId": "spinner-gap",
+          "drawable": "stemkey_ic_spinner_gap",
+          "position": "state",
+          "sizeDp": 18
+        },
+        {
+          "role": "status.offline",
+          "canonicalId": "wifi-slash",
+          "drawable": "stemkey_ic_wifi_slash",
+          "position": "state",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "状态在原有标题或状态行出现，明确区分本地记录、提交、网络接受、已确认与已结算。里程碑可用 check-circle（完成）、clock（排队）、spinner-gap（确有进行中工作）、x-circle（明确失败步骤）。失败后的未执行步骤仍作为待处理或未执行呈现。用原有线连里程碑。再次付款、重新检查、重试提交、完成保留文字。字段赋予统一的复制动作。"
+    },
+    "asset_library": {
+      "routes": [
+        "ASSET_LIBRARY"
+      ],
+      "source": [
+        "AssetScreens.kt:AssetLibrary",
+        "AssetScreens.kt:CollectibleShowcase",
+        "AssetScreens.kt:AssetLookupPage"
+      ],
+      "controls": [
+        {
+          "role": "asset.native_gallery",
+          "canonicalId": "stack",
+          "drawable": "stemkey_ic_stack",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.capped_tokens",
+          "canonicalId": "coins",
+          "drawable": "stemkey_ic_coins",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.search",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "leading",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.clear",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "代币、收藏品、已置顶的筛选用文字。资产代码、余额、加载/空列表状态以及加载更多用文字。资产列表有真实品牌/作品就保持原素材；行级进入详情沿用统一尾标。"
+    },
+    "token_detail": {
+      "routes": [
+        "TOKEN_DETAIL"
+      ],
+      "source": [
+        "AssetScreens.kt:TokenDetail"
+      ],
+      "controls": [
+        {
+          "role": "asset.send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.pin",
+          "canonicalId": "push-pin",
+          "drawable": "stemkey_ic_push_pin",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.unpin",
+          "canonicalId": "push-pin-slash",
+          "drawable": "stemkey_ic_push_pin_slash",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.activity",
+          "canonicalId": "list-bullets",
+          "drawable": "stemkey_ic_list_bullets",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.external",
+          "canonicalId": "arrow-square-out",
+          "drawable": "stemkey_ic_arrow_square_out",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "链名、余额、已包装资产的类型、资产 ID 和协议能力说明保留文字。某页如果同一条信息可通过原有 UI 复制，集中在对应 ReviewRow。"
+    },
+    "native_tokens": {
+      "routes": [
+        "CAPPED_TOKENS"
+      ],
+      "source": [
+        "CappedTokensScreen.kt:CappedTokensScreen",
+        "CappedTokensScreen.kt:CappedEditor"
+      ],
+      "controls": [
+        {
+          "role": "asset.create_token",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.search",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.clear",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.pin",
+          "canonicalId": "push-pin",
+          "drawable": "stemkey_ic_push_pin",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.unpin",
+          "canonicalId": "push-pin-slash",
+          "drawable": "stemkey_ic_push_pin_slash",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.activity",
+          "canonicalId": "list-bullets",
+          "drawable": "stemkey_ic_list_bullets",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "发行量、流通量、发行者、搜索结果、编辑字段保留文字。铸造与销毁紧邻时保留明确动词，尤其销毁代币、核对销毁和最终签名均为文字。"
+    },
+    "collectibles": {
+      "routes": [
+        "NATIVE_COLLECTIBLES",
+        "SPORES"
+      ],
+      "source": [
+        "NativeCollectibleScreen.kt:NativeCollectibleScreen",
+        "NativeCollectibleScreen.kt:CollectibleEditor",
+        "SporeArtwork.kt"
+      ],
+      "controls": [
+        {
+          "role": "asset.create_collectible",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.search",
+          "canonicalId": "magnifying-glass",
+          "drawable": "stemkey_ic_magnifying_glass",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.close",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "leading",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.clear",
+          "canonicalId": "x",
+          "drawable": "stemkey_ic_x",
+          "position": "iconOnly",
+          "sizeDp": 18,
+          "condition": "Use only where this control already exists or replaces the same text action."
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.artwork_placeholder",
+          "canonicalId": "image-square",
+          "drawable": "stemkey_ic_image_square",
+          "position": "placeholder",
+          "sizeDp": 24,
+          "condition": "Only where media is absent. If meaning is already labeled, keep the glyph decorative."
+        },
+        {
+          "role": "detail.artwork",
+          "canonicalId": "image-square",
+          "drawable": "stemkey_ic_image_square",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.attachment_image",
+          "canonicalId": "image-square",
+          "drawable": "stemkey_ic_image_square",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.edit",
+          "canonicalId": "pencil-simple",
+          "drawable": "stemkey_ic_pencil_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.transfer_collectible",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.pin",
+          "canonicalId": "push-pin",
+          "drawable": "stemkey_ic_push_pin",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.unpin",
+          "canonicalId": "push-pin-slash",
+          "drawable": "stemkey_ic_push_pin_slash",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.activity",
+          "canonicalId": "list-bullets",
+          "drawable": "stemkey_ic_list_bullets",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.zoom_in",
+          "canonicalId": "magnifying-glass-plus",
+          "drawable": "stemkey_ic_magnifying_glass_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.zoom_out",
+          "canonicalId": "magnifying-glass-minus",
+          "drawable": "stemkey_ic_magnifying_glass_minus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "缩略图和作品详情使用真实作品，不以图标覆盖。已持有、已创建、已置顶、可编辑和已退役保留文本。查看原图的缩放重置、销毁收藏品及最终创建/更新/转移核对保留文本。连续步骤只在进入编辑/转移和选择图片时给符号。"
+    },
+    "balance_sheet": {
+      "routes": [],
+      "source": [
+        "BalanceDetailsScreen.kt"
+      ],
+      "controls": [
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.manage_chain_cell",
+          "canonicalId": "cube",
+          "drawable": "stemkey_ic_cube",
+          "position": "leading",
+          "sizeDp": 20
+        }
+      ],
+      "textAndDensity": "可用、锁定、总额、索引状态和金额保持文字。完成保持文字，刷新和管理 Cell 沿用全局图形。"
+    },
+    "funding_cells": {
+      "routes": [
+        "FUNDING_CELLS"
+      ],
+      "source": [
+        "FundingCells.kt:ManageCells",
+        "FundingCells.kt:FundingCellPicker"
+      ],
+      "controls": [
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        }
+      ],
+      "textAndDensity": "链和自动/指定模式用文本。选择 Cell 保留复选或选中语义；余额、索引高度、选择数量、合并和最后确认保持文字。已使用的 Cell 不重复加锁图标。"
+    },
+    "bridge": {
+      "routes": [
+        "BRIDGE",
+        "INTERCELL"
+      ],
+      "source": [
+        "MainActivity.kt:Bridge",
+        "MainActivity.kt:Intercell"
+      ],
+      "controls": [
+        {
+          "role": "asset.intercell_messages",
+          "canonicalId": "envelope-simple",
+          "drawable": "stemkey_ic_envelope_simple",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "asset.bridge_direction",
+          "canonicalId": "arrows-left-right",
+          "drawable": "stemkey_ic_arrows_left_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "双向桥图标只指跨链入口；桥接方向实际以来源链→目标链和具体动作文字说明。提交与领取是分开的协议步骤，保留动作原文；入口、签名和等待合约阶段各自使用可核对文本。"
+    },
+    "markets_staking": {
+      "routes": [
+        "STAKE",
+        "REWARDS",
+        "MARKETS",
+        "MARKET_ORDER"
+      ],
+      "source": [
+        "MainActivity.kt:StakeScreen",
+        "MainActivity.kt:StakeRewards",
+        "MainActivity.kt:MarketForm",
+        "MainActivity.kt:MarketsScreen"
+      ],
+      "controls": [
+        {
+          "role": "asset.markets",
+          "canonicalId": "chart-line-up",
+          "drawable": "stemkey_ic_chart_line_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.staking",
+          "canonicalId": "coins",
+          "drawable": "stemkey_ic_coins",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "买卖、委托、解除、奖励领取、订单撤销、币对、价格、利率、到期和表单字段均保留文字。不要用转账箭头暗示订单或质押立刻在网络完成。"
+    },
+    "spaces_home": {
+      "routes": [
+        "SPACES",
+        "APPROVAL_INBOX"
+      ],
+      "source": [
+        "SharedSpaceScreens.kt:SpacesHome",
+        "SharedSpaceScreens.kt:ApprovalInbox"
+      ],
+      "controls": [
+        {
+          "role": "space.create",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.inbox",
+          "canonicalId": "tray",
+          "drawable": "stemkey_ic_tray",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.import",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.transfer_receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.devices",
+          "canonicalId": "devices",
+          "drawable": "stemkey_ic_devices",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "共享空间、金库、议事会、治理社区行先读名称和成员/门槛。真实的待批数由已有文字或真实徽记表示。收到文件与收到站内审批分别使用文件导入与托盘入口。"
+    },
+    "space_forms": {
+      "routes": [
+        "SPACE_CREATE",
+        "SPACE_DETAIL",
+        "SPACE_PROPOSE",
+        "SPACE_COUNCIL_RULES",
+        "SPACE_FUND_ASSETS"
+      ],
+      "source": [
+        "SharedSpaceScreens.kt:CreateSpace",
+        "SharedSpaceScreens.kt:SpaceDetail",
+        "SharedSpaceScreens.kt:DraftSpaceProposal",
+        "SharedSpaceScreens.kt:DraftCouncilRules",
+        "SharedSpaceScreens.kt:FundSpaceAssets"
+      ],
+      "controls": [
+        {
+          "role": "space.invite",
+          "canonicalId": "user-plus",
+          "drawable": "stemkey_ic_user_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.inbox",
+          "canonicalId": "tray",
+          "drawable": "stemkey_ic_tray",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "成员、规则、提案类型、地址、时间锁和阈值留正文；成员表单移除与网络/资产切换使用明确文本。转账给金库明确从当前账户发出，金库支出草稿、核对与签名前后保留动词。"
+    },
+    "space_review": {
+      "routes": [
+        "SPACE_REVIEW",
+        "SPACE_IMPORT",
+        "PEER_REVIEW"
+      ],
+      "source": [
+        "SharedSpaceScreens.kt:ReviewSpaceProposal",
+        "SharedSpaceScreens.kt:ImportSpaceDocument",
+        "PeerDeviceScreens.kt:PeerProposalPage",
+        "PeerDeviceScreens.kt:PeerRequestRow"
+      ],
+      "controls": [
+        {
+          "role": "space.review",
+          "canonicalId": "clipboard-text",
+          "drawable": "stemkey_ic_clipboard_text",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.sign",
+          "canonicalId": "signature",
+          "drawable": "stemkey_ic_signature",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.approve",
+          "canonicalId": "check",
+          "drawable": "stemkey_ic_check",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.import",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.download",
+          "canonicalId": "download-simple",
+          "drawable": "stemkey_ic_download_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.share",
+          "canonicalId": "share-network",
+          "drawable": "stemkey_ic_share_network",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.devices",
+          "canonicalId": "devices",
+          "drawable": "stemkey_ic_devices",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "图标只出现在独立决策入口或下载/分享等出口。核对页中的连续保存、导入、签名、提交、批准和拒绝由准确文字及实际权限决定；法定人数、签名者、过期时间和审批记录保留文字。"
+    },
+    "governance": {
+      "routes": [
+        "GOVERNANCE_CREATE",
+        "GOVERNANCE_JOIN",
+        "GOVERNANCE_HOME",
+        "GOVERNANCE_FUND_ASSETS"
+      ],
+      "source": [
+        "GovernanceScreens.kt:CreateGovernance",
+        "GovernanceScreens.kt:GovernanceHome",
+        "GovernanceScreens.kt:GovernanceReview"
+      ],
+      "controls": [
+        {
+          "role": "space.create",
+          "canonicalId": "plus",
+          "drawable": "stemkey_ic_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.invite",
+          "canonicalId": "user-plus",
+          "drawable": "stemkey_ic_user_plus",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "space.inbox",
+          "canonicalId": "tray",
+          "drawable": "stemkey_ic_tray",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "space.share",
+          "canonicalId": "share-network",
+          "drawable": "stemkey_ic_share_network",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "治理成员、权重、门槛、岗位、赞成/反对/弃权、不计票规则以及投票与提交保留文字。授权和权重改变写明作用对象。"
+    },
+    "apps": {
+      "routes": [
+        "APPS",
+        "APP_SITE",
+        "APP_CONNECTIONS",
+        "APP_INBOX",
+        "APP_REQUEST",
+        "APP_SAVED_RESULT"
+      ],
+      "source": [
+        "AppScreens.kt:AppsHome",
+        "AppScreens.kt:AppConnections",
+        "AppScreens.kt:AppRequests",
+        "AppScreens.kt:AppRequestDetail",
+        "AppScreens.kt:AppSavedResult",
+        "AppScreens.kt:AppBrowser"
+      ],
+      "controls": [
+        {
+          "role": "app.connections",
+          "canonicalId": "link-simple",
+          "drawable": "stemkey_ic_link_simple",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "app.requests",
+          "canonicalId": "tray",
+          "drawable": "stemkey_ic_tray",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "app.contract_requests",
+          "canonicalId": "file-code",
+          "drawable": "stemkey_ic_file_code",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.external",
+          "canonicalId": "arrow-square-out",
+          "drawable": "stemkey_ic_arrow_square_out",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "device.disconnect",
+          "canonicalId": "link-break",
+          "drawable": "stemkey_ic_link_break",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.disclosure",
+          "canonicalId": "caret-down",
+          "drawable": "stemkey_ic_caret_down",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.collapse",
+          "canonicalId": "caret-up",
+          "drawable": "stemkey_ic_caret_up",
+          "position": "trailing",
+          "sizeDp": 16
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "网站名称、来源、权限与停止共享资金保留文字。当前已授予的资金/权限由正文解释。连接确认、权限授权、核对消息、签名、清除已保存结果保留原义。"
+    },
+    "contracts": {
+      "routes": [
+        "CONTRACT_REQUESTS",
+        "CONTRACT_DETAIL"
+      ],
+      "source": [
+        "ExternalContractScreen.kt:ExternalContractRequests",
+        "ExternalContractScreen.kt:ExternalContractDetail",
+        "AppContractScreen.kt:ContractTransactionReview"
+      ],
+      "controls": [
+        {
+          "role": "action.open_file",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.transfer_receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "app.contract_transfer_code",
+          "canonicalId": "qr-code",
+          "drawable": "stemkey_ic_qr_code",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.review",
+          "canonicalId": "clipboard-text",
+          "drawable": "stemkey_ic_clipboard_text",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.export_file",
+          "canonicalId": "download-simple",
+          "drawable": "stemkey_ic_download_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "合约来源、交易输出、账户、费用、签名材料与校验结果均保留文字。导入请求与载入签名可共用文件图形，文字写出确切对象。最终签名、确认 DAO、拒绝或移除请求明确写出动作。"
+    },
+    "contract_transfer": {
+      "routes": [
+        "RECEIVE_CONTRACT_TRANSFER",
+        "SEND_CONTRACT_TRANSFER"
+      ],
+      "source": [
+        "ContractTransferScreens.kt:ReceiveContractTransfer",
+        "ContractTransferScreens.kt:SendContractTransfer",
+        "SigningRecoveryScreen.kt:SigningRecoveryPage"
+      ],
+      "controls": [
+        {
+          "role": "action.show_code",
+          "canonicalId": "qr-code",
+          "drawable": "stemkey_ic_qr_code",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.scan",
+          "canonicalId": "scan",
+          "drawable": "stemkey_ic_scan",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.copy_code",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "leading",
+          "sizeDp": 18,
+          "contextLabel": {
+            "zh-Hans": "复制接收码",
+            "en": "Copy receiving code"
+          }
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.review",
+          "canonicalId": "clipboard-text",
+          "drawable": "stemkey_ic_clipboard_text",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.transfer_send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "app.contract_retry",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "app.contract_transfer_code",
+          "canonicalId": "qr-code",
+          "drawable": "stemkey_ic_qr_code",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "生成接收码、扫码、复制码各只有一个入口。待传输、已收到与已保存签名分别以真实文字呈现。保存签名失败后的重试与重新签名不是同一动作；保留明确文案。"
+    },
+    "devices": {
+      "routes": [
+        "PEER_DEVICES",
+        "SEND_WALLET_TRANSFER",
+        "SEND_PROPOSAL_TRANSFER",
+        "RECEIVE_PROPOSAL_TRANSFER"
+      ],
+      "source": [
+        "PeerDeviceScreens.kt:PeerDevicePage",
+        "DeviceTransferScreens.kt:ReceiveDeviceTransfer",
+        "DeviceTransferScreens.kt:SendDeviceTransfer"
+      ],
+      "controls": [
+        {
+          "role": "device.pair",
+          "canonicalId": "link-simple",
+          "drawable": "stemkey_ic_link_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "device.disconnect",
+          "canonicalId": "link-break",
+          "drawable": "stemkey_ic_link_break",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "device.forget",
+          "canonicalId": "trash",
+          "drawable": "stemkey_ic_trash",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "asset.scan",
+          "canonicalId": "scan",
+          "drawable": "stemkey_ic_scan",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.show_code",
+          "canonicalId": "qr-code",
+          "drawable": "stemkey_ic_qr_code",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.copy_code",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.transfer_receive",
+          "canonicalId": "arrow-down-left",
+          "drawable": "stemkey_ic_arrow_down_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "wallet.transfer_send",
+          "canonicalId": "arrow-up-right",
+          "drawable": "stemkey_ic_arrow_up_right",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.refresh",
+          "canonicalId": "arrows-clockwise",
+          "drawable": "stemkey_ic_arrows_clockwise",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "配对码文本、设备名、加密传输条件和已验证指纹保留可核对文字。确认配对码一致、改名、取消和停止传输保留文字。已连接设备行只在真正可进入详情时显示尾标。"
+    },
+    "settings": {
+      "routes": [
+        "SETTINGS"
+      ],
+      "source": [
+        "MainActivity.kt:Settings",
+        "WalletPreferences.kt",
+        "WalletAppearance.kt",
+        "WalletLanguage.kt"
+      ],
+      "controls": [
+        {
+          "role": "settings.wallets",
+          "canonicalId": "wallet",
+          "drawable": "stemkey_ic_wallet",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.accounts",
+          "canonicalId": "user-circle",
+          "drawable": "stemkey_ic_user_circle",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.backup",
+          "canonicalId": "archive",
+          "drawable": "stemkey_ic_archive",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.language",
+          "canonicalId": "translate",
+          "drawable": "stemkey_ic_translate",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.appearance",
+          "canonicalId": "circle-half-tilt",
+          "drawable": "stemkey_ic_circle_half_tilt",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.devices",
+          "canonicalId": "devices",
+          "drawable": "stemkey_ic_devices",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.biometric",
+          "canonicalId": "fingerprint",
+          "drawable": "stemkey_ic_fingerprint",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.passkey",
+          "canonicalId": "key",
+          "drawable": "stemkey_ic_key",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.password",
+          "canonicalId": "password",
+          "drawable": "stemkey_ic_password",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.network",
+          "canonicalId": "tree-structure",
+          "drawable": "stemkey_ic_tree_structure",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.explorers",
+          "canonicalId": "compass",
+          "drawable": "stemkey_ic_compass",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.proof",
+          "canonicalId": "seal-check",
+          "drawable": "stemkey_ic_seal_check",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.lock",
+          "canonicalId": "lock-simple",
+          "drawable": "stemkey_ic_lock_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.open_row",
+          "canonicalId": "caret-right",
+          "drawable": "stemkey_ic_caret_right",
+          "position": "trailing",
+          "sizeDp": 16
+        }
+      ],
+      "textAndDensity": "分类标题、当前值、正在使用的网络、检查提示、关于与版本信息保留文字。进入详情的行保留尾标；直接执行的锁定按钮只有锁和标签。"
+    },
+    "security": {
+      "routes": [
+        "PASSWORD",
+        "BIOMETRIC",
+        "PASSKEY",
+        "EXPLORERS"
+      ],
+      "source": [
+        "MainActivity.kt:ChangePassword",
+        "BiometricSettings.kt:BiometricSettings",
+        "PasskeySettings.kt:PasskeySettings",
+        "ExplorerScreens.kt:ExplorerSettingsScreen"
+      ],
+      "controls": [
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.external",
+          "canonicalId": "arrow-square-out",
+          "drawable": "stemkey_ic_arrow_square_out",
+          "position": "trailing",
+          "sizeDp": 16
+        }
+      ],
+      "textAndDensity": "修改密码、启用/关闭生物识别、创建/移除 Passkey、恢复默认浏览器设置及保存使用清楚的文字。用系统认证界面原有图形与原有无障碍语义，不复制成应用图标。"
+    },
+    "backups": {
+      "routes": [
+        "BACKUPS",
+        "BACKUP_EXPORT",
+        "BACKUP_CHECK",
+        "BACKUP_PASSKEY_EXPORT",
+        "BACKUP_GOOGLE_EXPORT",
+        "BACKUP_GOOGLE_CHECK"
+      ],
+      "source": [
+        "BackupScreens.kt:BackupHome",
+        "BackupScreens.kt:ExportBackup",
+        "BackupScreens.kt:OpenBackup",
+        "GoogleBackupScreens.kt:ExportGoogleBackup",
+        "GoogleBackupScreens.kt:OpenGoogleBackup"
+      ],
+      "controls": [
+        {
+          "role": "backup.create",
+          "canonicalId": "file-lock",
+          "drawable": "stemkey_ic_file_lock",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "backup.check",
+          "canonicalId": "file-magnifying-glass",
+          "drawable": "stemkey_ic_file_magnifying_glass",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "backup.cloud_upload",
+          "canonicalId": "cloud-arrow-up",
+          "drawable": "stemkey_ic_cloud_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "backup.cloud_check",
+          "canonicalId": "cloud-arrow-down",
+          "drawable": "stemkey_ic_cloud_arrow_down",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "settings.passkey",
+          "canonicalId": "key",
+          "drawable": "stemkey_ic_key",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "settings.devices",
+          "canonicalId": "devices",
+          "drawable": "stemkey_ic_devices",
+          "position": "leading",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.open_file",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.export_file",
+          "canonicalId": "download-simple",
+          "drawable": "stemkey_ic_download_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "备份方式选择可前导。选择完方式后的密码、连接 Google Drive、重连、校验、恢复、覆盖确认和完成按步骤显示文字。"
+    },
+    "proofs": {
+      "routes": [
+        "PROOF",
+        "MESSAGE_PROOFS"
+      ],
+      "source": [
+        "MainActivity.kt:CkbMessageForm",
+        "MessageProofScreen.kt:MessageProofScreen",
+        "MessageProofScreen.kt:MessageLinkScreen"
+      ],
+      "controls": [
+        {
+          "role": "action.open_file",
+          "canonicalId": "file-arrow-up",
+          "drawable": "stemkey_ic_file_arrow_up",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.export_file",
+          "canonicalId": "download-simple",
+          "drawable": "stemkey_ic_download_simple",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "detail.copy_identifier",
+          "canonicalId": "copy",
+          "drawable": "stemkey_ic_copy",
+          "position": "iconOnly",
+          "sizeDp": 20
+        },
+        {
+          "role": "action.verify",
+          "canonicalId": "seal-check",
+          "drawable": "stemkey_ic_seal_check",
+          "position": "leading",
+          "sizeDp": 18
+        },
+        {
+          "role": "action.back",
+          "canonicalId": "arrow-left",
+          "drawable": "stemkey_ic_arrow_left",
+          "position": "leading",
+          "sizeDp": 18
+        }
+      ],
+      "textAndDensity": "签名与核验模式、网络及消息内容保留文本；最终签名按钮写出签名对象。验证结果用原有说明，适合有状态行时使用已验证图形。"
+    }
+  }
+}

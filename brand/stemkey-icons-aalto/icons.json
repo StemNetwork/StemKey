@@ -1,0 +1,1736 @@
+{
+  "source": {
+    "package": "@phosphor-icons/core",
+    "version": "2.1.1",
+    "license": "MIT",
+    "tarball": "https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz",
+    "integrity": "sha512-v4ARvrip4qBCImOE5rmPUylOEK4iiED9ZyKjcvzuezqMaiRASCHKcRIuvvxL/twvLpkfnEODCOJp5dM4eZilxQ=="
+  },
+  "viewport": [
+    256,
+    256
+  ],
+  "assets": {
+    "archive": {
+      "source": "assets/regular/archive.svg",
+      "sha256": "bde81c0c44e80a7b8bf97f29ec11488c1b48998f2f74b2eb29e13ef8c1975e75",
+      "web": "web/archive.svg",
+      "android": "android/res/drawable/stemkey_ic_archive.xml",
+      "drawable": "stemkey_ic_archive"
+    },
+    "arrow-down-left": {
+      "source": "assets/regular/arrow-down-left.svg",
+      "sha256": "fe639269b8ff85b83e8e6e2af24e2e3e44bad0e0140b7f95a23f575352efc8d8",
+      "web": "web/arrow-down-left.svg",
+      "android": "android/res/drawable/stemkey_ic_arrow_down_left.xml",
+      "drawable": "stemkey_ic_arrow_down_left"
+    },
+    "arrow-left": {
+      "source": "assets/regular/arrow-left.svg",
+      "sha256": "3c2001cf957d182fc54927e4b286cc8cf66dd97830f441ca2650d42a63a9006a",
+      "web": "web/arrow-left.svg",
+      "android": "android/res/drawable/stemkey_ic_arrow_left.xml",
+      "drawable": "stemkey_ic_arrow_left"
+    },
+    "arrow-square-out": {
+      "source": "assets/regular/arrow-square-out.svg",
+      "sha256": "8610e8f5c7d4952ae1ada34ef56fa7cbab1780bc85f25a5c9482b74144790fc8",
+      "web": "web/arrow-square-out.svg",
+      "android": "android/res/drawable/stemkey_ic_arrow_square_out.xml",
+      "drawable": "stemkey_ic_arrow_square_out"
+    },
+    "arrow-up-right": {
+      "source": "assets/regular/arrow-up-right.svg",
+      "sha256": "44db5257b360ec04863eb6daaa41f220c8b714d23fb81403517d0a30acfda9f4",
+      "web": "web/arrow-up-right.svg",
+      "android": "android/res/drawable/stemkey_ic_arrow_up_right.xml",
+      "drawable": "stemkey_ic_arrow_up_right"
+    },
+    "arrows-clockwise": {
+      "source": "assets/regular/arrows-clockwise.svg",
+      "sha256": "2e80fbc9c5c37553934c9ebbd6324bf7fabe9a4b4d7c2445d99edfce55cc22df",
+      "web": "web/arrows-clockwise.svg",
+      "android": "android/res/drawable/stemkey_ic_arrows_clockwise.xml",
+      "drawable": "stemkey_ic_arrows_clockwise"
+    },
+    "arrows-left-right": {
+      "source": "assets/regular/arrows-left-right.svg",
+      "sha256": "84c43373542a3ac2e7de3d22ddef0c8eb61ef6ba7a270c6aca5aa493dd40f8b4",
+      "web": "web/arrows-left-right.svg",
+      "android": "android/res/drawable/stemkey_ic_arrows_left_right.xml",
+      "drawable": "stemkey_ic_arrows_left_right"
+    },
+    "browser": {
+      "source": "assets/regular/browser.svg",
+      "sha256": "470ffe73debda68f4c1c31a38e98853796a581694bdee92a3c1df6e8c6c67fb8",
+      "web": "web/browser.svg",
+      "android": "android/res/drawable/stemkey_ic_browser.xml",
+      "drawable": "stemkey_ic_browser"
+    },
+    "caret-down": {
+      "source": "assets/regular/caret-down.svg",
+      "sha256": "53f0cf2d0b144ac3cb07e353e0cd0853ffb3ed432d741460ce288edfcb0924b1",
+      "web": "web/caret-down.svg",
+      "android": "android/res/drawable/stemkey_ic_caret_down.xml",
+      "drawable": "stemkey_ic_caret_down"
+    },
+    "caret-right": {
+      "source": "assets/regular/caret-right.svg",
+      "sha256": "e6dec01e074807965b7f3146b976a9b5e82c31d9c2c88aeb52e77cc2ab16c1d7",
+      "web": "web/caret-right.svg",
+      "android": "android/res/drawable/stemkey_ic_caret_right.xml",
+      "drawable": "stemkey_ic_caret_right"
+    },
+    "chart-line-up": {
+      "source": "assets/regular/chart-line-up.svg",
+      "sha256": "1bcf22abc6fe9cfb6195f0781d3056509aade1a35d4279ed46de7f282cca8937",
+      "web": "web/chart-line-up.svg",
+      "android": "android/res/drawable/stemkey_ic_chart_line_up.xml",
+      "drawable": "stemkey_ic_chart_line_up"
+    },
+    "check": {
+      "source": "assets/regular/check.svg",
+      "sha256": "cbb89a8c42f283d4f846eb935e05d88c1be04462f16480e068c0f82b9ce40b12",
+      "web": "web/check.svg",
+      "android": "android/res/drawable/stemkey_ic_check.xml",
+      "drawable": "stemkey_ic_check"
+    },
+    "check-circle": {
+      "source": "assets/regular/check-circle.svg",
+      "sha256": "e02a080c3d1a758de5c5fd41abd913dec4cffbc70fe1e9637dbf7ce35f377055",
+      "web": "web/check-circle.svg",
+      "android": "android/res/drawable/stemkey_ic_check_circle.xml",
+      "drawable": "stemkey_ic_check_circle"
+    },
+    "circle-half-tilt": {
+      "source": "assets/regular/circle-half-tilt.svg",
+      "sha256": "6c15a93800c2a0949abad59bd8c6e5d909b9830dbdcbe1b72bd2db04553cc52d",
+      "web": "web/circle-half-tilt.svg",
+      "android": "android/res/drawable/stemkey_ic_circle_half_tilt.xml",
+      "drawable": "stemkey_ic_circle_half_tilt"
+    },
+    "clipboard-text": {
+      "source": "assets/regular/clipboard-text.svg",
+      "sha256": "1b1116133ad78d227c8d77f52856bde049dc02a351a1810d5dc91b2475cb873f",
+      "web": "web/clipboard-text.svg",
+      "android": "android/res/drawable/stemkey_ic_clipboard_text.xml",
+      "drawable": "stemkey_ic_clipboard_text"
+    },
+    "clock": {
+      "source": "assets/regular/clock.svg",
+      "sha256": "b8c6c2899d2b9af48a55ba02ba6d7faf89b757915772dd24f5397f7b0d02aa5c",
+      "web": "web/clock.svg",
+      "android": "android/res/drawable/stemkey_ic_clock.xml",
+      "drawable": "stemkey_ic_clock"
+    },
+    "coins": {
+      "source": "assets/regular/coins.svg",
+      "sha256": "3f29a7e8d121120ea73dd4db9b323f0bff63298ddf1f47a95f8a507023720e5d",
+      "web": "web/coins.svg",
+      "android": "android/res/drawable/stemkey_ic_coins.xml",
+      "drawable": "stemkey_ic_coins"
+    },
+    "compass": {
+      "source": "assets/regular/compass.svg",
+      "sha256": "00c7e42415f795fcea90bd9dc0b2c8266b4e9601d2937cb122cd03b7e9e9e198",
+      "web": "web/compass.svg",
+      "android": "android/res/drawable/stemkey_ic_compass.xml",
+      "drawable": "stemkey_ic_compass"
+    },
+    "copy": {
+      "source": "assets/regular/copy.svg",
+      "sha256": "5a892fc6a72866e60c67db2088a87653cf44b57b1a5d183b36e950cdc5dd66b3",
+      "web": "web/copy.svg",
+      "android": "android/res/drawable/stemkey_ic_copy.xml",
+      "drawable": "stemkey_ic_copy"
+    },
+    "cube": {
+      "source": "assets/regular/cube.svg",
+      "sha256": "7c0f13cb492d0dd212e48ab259dabec4627df32d71aa00ce31b3228c0f35112b",
+      "web": "web/cube.svg",
+      "android": "android/res/drawable/stemkey_ic_cube.xml",
+      "drawable": "stemkey_ic_cube"
+    },
+    "devices": {
+      "source": "assets/regular/devices.svg",
+      "sha256": "eef33b37db84ff5ab0e69570cd82363e27f015f90a7307ac918193c6c7b122e8",
+      "web": "web/devices.svg",
+      "android": "android/res/drawable/stemkey_ic_devices.xml",
+      "drawable": "stemkey_ic_devices"
+    },
+    "download-simple": {
+      "source": "assets/regular/download-simple.svg",
+      "sha256": "c48678aa09b44ba4974954690ee6cc846379c448a7214f8c802604c2a1562014",
+      "web": "web/download-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_download_simple.xml",
+      "drawable": "stemkey_ic_download_simple"
+    },
+    "envelope-simple": {
+      "source": "assets/regular/envelope-simple.svg",
+      "sha256": "f114441afbd3c3da8aee24ba4cddea1576cf55aa304eb507410fca494c8ee169",
+      "web": "web/envelope-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_envelope_simple.xml",
+      "drawable": "stemkey_ic_envelope_simple"
+    },
+    "file-arrow-up": {
+      "source": "assets/regular/file-arrow-up.svg",
+      "sha256": "b7127fb44729f481bb574b3e3ddfff1085de38bfe82d112c743f887ba7352da2",
+      "web": "web/file-arrow-up.svg",
+      "android": "android/res/drawable/stemkey_ic_file_arrow_up.xml",
+      "drawable": "stemkey_ic_file_arrow_up"
+    },
+    "file-code": {
+      "source": "assets/regular/file-code.svg",
+      "sha256": "41566f7e1917e5d6d7520fd133a5905bd6b809453acca2d1203600a531a57180",
+      "web": "web/file-code.svg",
+      "android": "android/res/drawable/stemkey_ic_file_code.xml",
+      "drawable": "stemkey_ic_file_code"
+    },
+    "fingerprint": {
+      "source": "assets/regular/fingerprint.svg",
+      "sha256": "7a558c7ca003e2e00f66f4367bcad817ddd5afdbb79e917e7203f25557022e4f",
+      "web": "web/fingerprint.svg",
+      "android": "android/res/drawable/stemkey_ic_fingerprint.xml",
+      "drawable": "stemkey_ic_fingerprint"
+    },
+    "funnel-simple": {
+      "source": "assets/regular/funnel-simple.svg",
+      "sha256": "84231c41ad9b9c962f468c184663e2ae5f7ea691d897bf39c5169a753fa7cfa9",
+      "web": "web/funnel-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_funnel_simple.xml",
+      "drawable": "stemkey_ic_funnel_simple"
+    },
+    "gear-six": {
+      "source": "assets/regular/gear-six.svg",
+      "sha256": "2bb05ec80cc37505a3f21c74989dbb297ab8442a668f5ffbd6a8f7c1d5794c7b",
+      "web": "web/gear-six.svg",
+      "android": "android/res/drawable/stemkey_ic_gear_six.xml",
+      "drawable": "stemkey_ic_gear_six"
+    },
+    "info": {
+      "source": "assets/regular/info.svg",
+      "sha256": "438a1f319d53d86e840af73fb7b1d224c9224a437b9fa449a4e2cb45a82a3552",
+      "web": "web/info.svg",
+      "android": "android/res/drawable/stemkey_ic_info.xml",
+      "drawable": "stemkey_ic_info"
+    },
+    "key": {
+      "source": "assets/regular/key.svg",
+      "sha256": "61694102f24a2eb4ce68f337fb6bf81090aef219328cb10dc2bd3f3c9e2ea266",
+      "web": "web/key.svg",
+      "android": "android/res/drawable/stemkey_ic_key.xml",
+      "drawable": "stemkey_ic_key"
+    },
+    "link-break": {
+      "source": "assets/regular/link-break.svg",
+      "sha256": "54ac64cf997d33c5db295bd389c8a5679d0aff8c7d25df9178ff185da482d68e",
+      "web": "web/link-break.svg",
+      "android": "android/res/drawable/stemkey_ic_link_break.xml",
+      "drawable": "stemkey_ic_link_break"
+    },
+    "link-simple": {
+      "source": "assets/regular/link-simple.svg",
+      "sha256": "7a97dad4b2f16c3a386ea69ba78d29bf3a71c311f2e34100d79143559ba13151",
+      "web": "web/link-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_link_simple.xml",
+      "drawable": "stemkey_ic_link_simple"
+    },
+    "list-bullets": {
+      "source": "assets/regular/list-bullets.svg",
+      "sha256": "5c685a673fbd053a3c548039725d1a9f902938fbcddaef3c5f958f0a64c19341",
+      "web": "web/list-bullets.svg",
+      "android": "android/res/drawable/stemkey_ic_list_bullets.xml",
+      "drawable": "stemkey_ic_list_bullets"
+    },
+    "lock-simple": {
+      "source": "assets/regular/lock-simple.svg",
+      "sha256": "b99d3713ac86cb610eb66974d69de2aa1223c4f6387fb1053e3d375e62f5dc1c",
+      "web": "web/lock-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_lock_simple.xml",
+      "drawable": "stemkey_ic_lock_simple"
+    },
+    "magnifying-glass": {
+      "source": "assets/regular/magnifying-glass.svg",
+      "sha256": "f9fa2561978a9a3291e8ae0ebfcb651104f5069fade8f84871627bca68889cde",
+      "web": "web/magnifying-glass.svg",
+      "android": "android/res/drawable/stemkey_ic_magnifying_glass.xml",
+      "drawable": "stemkey_ic_magnifying_glass"
+    },
+    "password": {
+      "source": "assets/regular/password.svg",
+      "sha256": "e0c6bc712889eb293d5aaba61cb1cd4eb9088ad3180a360d0490c8a2bff491be",
+      "web": "web/password.svg",
+      "android": "android/res/drawable/stemkey_ic_password.xml",
+      "drawable": "stemkey_ic_password"
+    },
+    "plus": {
+      "source": "assets/regular/plus.svg",
+      "sha256": "d688feb9dd2e41c1721d6906a05a2a42e18cd774762fe706d72b2bdfd91cddc4",
+      "web": "web/plus.svg",
+      "android": "android/res/drawable/stemkey_ic_plus.xml",
+      "drawable": "stemkey_ic_plus"
+    },
+    "qr-code": {
+      "source": "assets/regular/qr-code.svg",
+      "sha256": "7c6b19eb844b25e39b343576dec7c38b1da24caa661f72392fbf1318db7f5330",
+      "web": "web/qr-code.svg",
+      "android": "android/res/drawable/stemkey_ic_qr_code.xml",
+      "drawable": "stemkey_ic_qr_code"
+    },
+    "scan": {
+      "source": "assets/regular/scan.svg",
+      "sha256": "b41a343997afb4cb31cb0d490358d1f1544b14029d0d3a717ff2ba4c07dc5397",
+      "web": "web/scan.svg",
+      "android": "android/res/drawable/stemkey_ic_scan.xml",
+      "drawable": "stemkey_ic_scan"
+    },
+    "seal-check": {
+      "source": "assets/regular/seal-check.svg",
+      "sha256": "462ca0e3c6be8be9b834e3c5a3eff2b4600ccaa9341dab9a13caf71ce6190788",
+      "web": "web/seal-check.svg",
+      "android": "android/res/drawable/stemkey_ic_seal_check.xml",
+      "drawable": "stemkey_ic_seal_check"
+    },
+    "share-network": {
+      "source": "assets/regular/share-network.svg",
+      "sha256": "e6923db3591f797c89c36671aad3e20effd7b06e6eb400b2a7ffb6daaed0474a",
+      "web": "web/share-network.svg",
+      "android": "android/res/drawable/stemkey_ic_share_network.xml",
+      "drawable": "stemkey_ic_share_network"
+    },
+    "signature": {
+      "source": "assets/regular/signature.svg",
+      "sha256": "f21b5238263ae7eb30f16a34beb504446af824276e2b6b697d9867a8e009efce",
+      "web": "web/signature.svg",
+      "android": "android/res/drawable/stemkey_ic_signature.xml",
+      "drawable": "stemkey_ic_signature"
+    },
+    "spinner-gap": {
+      "source": "assets/regular/spinner-gap.svg",
+      "sha256": "c6cd667951de0c9a64e1831e11866b51f8af9b2da56623f58634f3448fb450cd",
+      "web": "web/spinner-gap.svg",
+      "android": "android/res/drawable/stemkey_ic_spinner_gap.xml",
+      "drawable": "stemkey_ic_spinner_gap"
+    },
+    "squares-four": {
+      "source": "assets/regular/squares-four.svg",
+      "sha256": "f70d6b20e08e028ab5b1714077681910a2431092cf7a23b82366ddaec554ab87",
+      "web": "web/squares-four.svg",
+      "android": "android/res/drawable/stemkey_ic_squares_four.xml",
+      "drawable": "stemkey_ic_squares_four"
+    },
+    "stack": {
+      "source": "assets/regular/stack.svg",
+      "sha256": "ee9eaaeb345e8a28c9662cf8a59147cb86080bd922e41f143444189e0116ea7e",
+      "web": "web/stack.svg",
+      "android": "android/res/drawable/stemkey_ic_stack.xml",
+      "drawable": "stemkey_ic_stack"
+    },
+    "translate": {
+      "source": "assets/regular/translate.svg",
+      "sha256": "1e49dc31f3a172c9c7c67361511ee5314598b3f5b32788219325f589487f76c5",
+      "web": "web/translate.svg",
+      "android": "android/res/drawable/stemkey_ic_translate.xml",
+      "drawable": "stemkey_ic_translate"
+    },
+    "trash": {
+      "source": "assets/regular/trash.svg",
+      "sha256": "e6a830c0409f9e101e3695c981eef98427d39fd01f502b9cbd6900930b01f19c",
+      "web": "web/trash.svg",
+      "android": "android/res/drawable/stemkey_ic_trash.xml",
+      "drawable": "stemkey_ic_trash"
+    },
+    "tray": {
+      "source": "assets/regular/tray.svg",
+      "sha256": "2fbf5c1b17b8b0aa58445720164692b2220092a4f61be440c54d83f7e16ceebd",
+      "web": "web/tray.svg",
+      "android": "android/res/drawable/stemkey_ic_tray.xml",
+      "drawable": "stemkey_ic_tray"
+    },
+    "tree-structure": {
+      "source": "assets/regular/tree-structure.svg",
+      "sha256": "b44cc8e3cfb16309ee80aa43bb581427d57796a702ddace498ba41ff0709c461",
+      "web": "web/tree-structure.svg",
+      "android": "android/res/drawable/stemkey_ic_tree_structure.xml",
+      "drawable": "stemkey_ic_tree_structure"
+    },
+    "user-circle": {
+      "source": "assets/regular/user-circle.svg",
+      "sha256": "5aee25838c1915058940900df322afc36b76f4ea7e48499c33603cf121258b2a",
+      "web": "web/user-circle.svg",
+      "android": "android/res/drawable/stemkey_ic_user_circle.xml",
+      "drawable": "stemkey_ic_user_circle"
+    },
+    "user-plus": {
+      "source": "assets/regular/user-plus.svg",
+      "sha256": "02197487a2b9ba649efc90baa79e2868bed55c1050a7f7130d348f1a4e2c8678",
+      "web": "web/user-plus.svg",
+      "android": "android/res/drawable/stemkey_ic_user_plus.xml",
+      "drawable": "stemkey_ic_user_plus"
+    },
+    "users-three": {
+      "source": "assets/regular/users-three.svg",
+      "sha256": "0e326e4ef7d1ae16f9988791f68fde7bae513bdc8c06db437cfd55bf13670bcf",
+      "web": "web/users-three.svg",
+      "android": "android/res/drawable/stemkey_ic_users_three.xml",
+      "drawable": "stemkey_ic_users_three"
+    },
+    "wallet": {
+      "source": "assets/regular/wallet.svg",
+      "sha256": "9ae5c252608e1bda6dfe75f23599b1881a9476f8cc2069cd9083136fafe664f0",
+      "web": "web/wallet.svg",
+      "android": "android/res/drawable/stemkey_ic_wallet.xml",
+      "drawable": "stemkey_ic_wallet"
+    },
+    "warning": {
+      "source": "assets/regular/warning.svg",
+      "sha256": "047c8edbdfddb9f1692bbf56acc85b7e4649b567c60eb39470e98e4f9ddc6a2e",
+      "web": "web/warning.svg",
+      "android": "android/res/drawable/stemkey_ic_warning.xml",
+      "drawable": "stemkey_ic_warning"
+    },
+    "wifi-slash": {
+      "source": "assets/regular/wifi-slash.svg",
+      "sha256": "39ed62ae822a3917ac70239bbaa2144152049783451f4687456aae8f044152fc",
+      "web": "web/wifi-slash.svg",
+      "android": "android/res/drawable/stemkey_ic_wifi_slash.xml",
+      "drawable": "stemkey_ic_wifi_slash"
+    },
+    "x": {
+      "source": "assets/regular/x.svg",
+      "sha256": "7397b15e1fa66eaf6ff9b59fe91d483cb5c3bcf75b2fe052097ab6f0593b513a",
+      "web": "web/x.svg",
+      "android": "android/res/drawable/stemkey_ic_x.xml",
+      "drawable": "stemkey_ic_x"
+    },
+    "x-circle": {
+      "source": "assets/regular/x-circle.svg",
+      "sha256": "cff9cacbd83ab11a01585dc63af07d289479bdb332708b0de2ad4c953f67d223",
+      "web": "web/x-circle.svg",
+      "android": "android/res/drawable/stemkey_ic_x_circle.xml",
+      "drawable": "stemkey_ic_x_circle"
+    },
+    "browser-fill": {
+      "source": "assets/fill/browser-fill.svg",
+      "sha256": "5b01c1791d52c671812dea5ae4eca8f9668db1bd7c53f1efef3c0194fd9e2316",
+      "web": "web/browser-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_browser_fill.xml",
+      "drawable": "stemkey_ic_browser_fill"
+    },
+    "devices-fill": {
+      "source": "assets/fill/devices-fill.svg",
+      "sha256": "9198a600c051f27d61947e0d4558eb680f10fd0ff21147ce719c1cb0180c007f",
+      "web": "web/devices-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_devices_fill.xml",
+      "drawable": "stemkey_ic_devices_fill"
+    },
+    "file-code-fill": {
+      "source": "assets/fill/file-code-fill.svg",
+      "sha256": "127044e7395681d5306c7553cc2287e16c63f9d4578f4f6fe7710f277e5b7624",
+      "web": "web/file-code-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_file_code_fill.xml",
+      "drawable": "stemkey_ic_file_code_fill"
+    },
+    "gear-six-fill": {
+      "source": "assets/fill/gear-six-fill.svg",
+      "sha256": "dc303bf88571d9aa8d56c30d2630303aa7aba4ca21c21010be3549d6c17666ce",
+      "web": "web/gear-six-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_gear_six_fill.xml",
+      "drawable": "stemkey_ic_gear_six_fill"
+    },
+    "list-bullets-fill": {
+      "source": "assets/fill/list-bullets-fill.svg",
+      "sha256": "94c390559d409fa0d6f99733b940159d908735cb8fef1214b173dcca568ee7a6",
+      "web": "web/list-bullets-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_list_bullets_fill.xml",
+      "drawable": "stemkey_ic_list_bullets_fill"
+    },
+    "squares-four-fill": {
+      "source": "assets/fill/squares-four-fill.svg",
+      "sha256": "728b2dbfa447ec3fec54f0f8b3b52cec573c51da00c00a6d73f699027758340c",
+      "web": "web/squares-four-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_squares_four_fill.xml",
+      "drawable": "stemkey_ic_squares_four_fill"
+    },
+    "tray-fill": {
+      "source": "assets/fill/tray-fill.svg",
+      "sha256": "8e0ed750696c01ef6e418436275501e4467c66b6f88688e1d0ac86e84a296b47",
+      "web": "web/tray-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_tray_fill.xml",
+      "drawable": "stemkey_ic_tray_fill"
+    },
+    "users-three-fill": {
+      "source": "assets/fill/users-three-fill.svg",
+      "sha256": "aca109558096eca83a60ded74a65b5ab9d341857f0c76f7b89bf93e3bd6df971",
+      "web": "web/users-three-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_users_three_fill.xml",
+      "drawable": "stemkey_ic_users_three_fill"
+    },
+    "wallet-fill": {
+      "source": "assets/fill/wallet-fill.svg",
+      "sha256": "e419d13382b85966f1261978c5d6264589d837afd7f40329dfb21e9295c2a888",
+      "web": "web/wallet-fill.svg",
+      "android": "android/res/drawable/stemkey_ic_wallet_fill.xml",
+      "drawable": "stemkey_ic_wallet_fill"
+    },
+    "address-book": {
+      "source": "assets/regular/address-book.svg",
+      "sha256": "5fc4bb47b2d193e3b7239ce2fec26a97f2675ea21dab502e3207df6bbe6c849d",
+      "web": "web/address-book.svg",
+      "android": "android/res/drawable/stemkey_ic_address_book.xml",
+      "drawable": "stemkey_ic_address_book"
+    },
+    "caret-up": {
+      "source": "assets/regular/caret-up.svg",
+      "sha256": "bccc26004e73e5de783ac6dde607e3671e776261d81972ccdbd296b4aca21ca9",
+      "web": "web/caret-up.svg",
+      "android": "android/res/drawable/stemkey_ic_caret_up.xml",
+      "drawable": "stemkey_ic_caret_up"
+    },
+    "clipboard": {
+      "source": "assets/regular/clipboard.svg",
+      "sha256": "c6ff70834d8f50867b8ad1e48a3951f9ed132b4477dd8797115ceb528e105f84",
+      "web": "web/clipboard.svg",
+      "android": "android/res/drawable/stemkey_ic_clipboard.xml",
+      "drawable": "stemkey_ic_clipboard"
+    },
+    "cloud-arrow-down": {
+      "source": "assets/regular/cloud-arrow-down.svg",
+      "sha256": "43051c611178ad50ccc43bcb4d6d327e750df977bcb89a3852574d89888c2d03",
+      "web": "web/cloud-arrow-down.svg",
+      "android": "android/res/drawable/stemkey_ic_cloud_arrow_down.xml",
+      "drawable": "stemkey_ic_cloud_arrow_down"
+    },
+    "cloud-arrow-up": {
+      "source": "assets/regular/cloud-arrow-up.svg",
+      "sha256": "607be53bf33acbd72f0e3f964ff3ef45bdc46c9e069162fdc1c9140594feab76",
+      "web": "web/cloud-arrow-up.svg",
+      "android": "android/res/drawable/stemkey_ic_cloud_arrow_up.xml",
+      "drawable": "stemkey_ic_cloud_arrow_up"
+    },
+    "eye": {
+      "source": "assets/regular/eye.svg",
+      "sha256": "91d39f20bf95e0f36c07bd79b83a85fe6ff4ca20e2759c4afee7419ef80403fe",
+      "web": "web/eye.svg",
+      "android": "android/res/drawable/stemkey_ic_eye.xml",
+      "drawable": "stemkey_ic_eye"
+    },
+    "file-lock": {
+      "source": "assets/regular/file-lock.svg",
+      "sha256": "ed127200fa190233bb411a9b26056a8f38492a9fedca0300450e41f92ca9570f",
+      "web": "web/file-lock.svg",
+      "android": "android/res/drawable/stemkey_ic_file_lock.xml",
+      "drawable": "stemkey_ic_file_lock"
+    },
+    "file-magnifying-glass": {
+      "source": "assets/regular/file-magnifying-glass.svg",
+      "sha256": "a8f09f17f9a0dc76138a62d67c3a7eb18f85dfd74d2cac898a5bb3fb74961a73",
+      "web": "web/file-magnifying-glass.svg",
+      "android": "android/res/drawable/stemkey_ic_file_magnifying_glass.xml",
+      "drawable": "stemkey_ic_file_magnifying_glass"
+    },
+    "image-square": {
+      "source": "assets/regular/image-square.svg",
+      "sha256": "73f5b6aa22a49ad093908151e8f606dd7c797a192cfb96b00c6519d45dffe936",
+      "web": "web/image-square.svg",
+      "android": "android/res/drawable/stemkey_ic_image_square.xml",
+      "drawable": "stemkey_ic_image_square"
+    },
+    "lock-simple-open": {
+      "source": "assets/regular/lock-simple-open.svg",
+      "sha256": "55c3dcdb0db66b65f4afab5ead515b0db381aecfbac9f61ec1e2691d83cc5330",
+      "web": "web/lock-simple-open.svg",
+      "android": "android/res/drawable/stemkey_ic_lock_simple_open.xml",
+      "drawable": "stemkey_ic_lock_simple_open"
+    },
+    "magnifying-glass-minus": {
+      "source": "assets/regular/magnifying-glass-minus.svg",
+      "sha256": "a8478832f12a7a5a231e1ffb1b987fe45f9e1508570b98046e7ff51db7eb1043",
+      "web": "web/magnifying-glass-minus.svg",
+      "android": "android/res/drawable/stemkey_ic_magnifying_glass_minus.xml",
+      "drawable": "stemkey_ic_magnifying_glass_minus"
+    },
+    "magnifying-glass-plus": {
+      "source": "assets/regular/magnifying-glass-plus.svg",
+      "sha256": "c61e00fdb994983b59cab26905a7ed45342d7319115d29f50050e26d1f210cb1",
+      "web": "web/magnifying-glass-plus.svg",
+      "android": "android/res/drawable/stemkey_ic_magnifying_glass_plus.xml",
+      "drawable": "stemkey_ic_magnifying_glass_plus"
+    },
+    "paper-plane-tilt": {
+      "source": "assets/regular/paper-plane-tilt.svg",
+      "sha256": "0dbff2ada31c963dfd95bfe2ab2cb39a90fe7100eb7c1724577444a1d8a7c26d",
+      "web": "web/paper-plane-tilt.svg",
+      "android": "android/res/drawable/stemkey_ic_paper_plane_tilt.xml",
+      "drawable": "stemkey_ic_paper_plane_tilt"
+    },
+    "pencil-simple": {
+      "source": "assets/regular/pencil-simple.svg",
+      "sha256": "999530da442f44d8cf0054364373d16150f3e082c2ac294a4988a9c3a4295c28",
+      "web": "web/pencil-simple.svg",
+      "android": "android/res/drawable/stemkey_ic_pencil_simple.xml",
+      "drawable": "stemkey_ic_pencil_simple"
+    },
+    "push-pin": {
+      "source": "assets/regular/push-pin.svg",
+      "sha256": "64c2dc8e17ac0dc1107990c1843654804f7960c35c49acdb5df5c45286910de1",
+      "web": "web/push-pin.svg",
+      "android": "android/res/drawable/stemkey_ic_push_pin.xml",
+      "drawable": "stemkey_ic_push_pin"
+    },
+    "push-pin-slash": {
+      "source": "assets/regular/push-pin-slash.svg",
+      "sha256": "2ac456aab2f634900d8872c4ac740a608784769997225726252b2ba5add98334",
+      "web": "web/push-pin-slash.svg",
+      "android": "android/res/drawable/stemkey_ic_push_pin_slash.xml",
+      "drawable": "stemkey_ic_push_pin_slash"
+    },
+    "timer": {
+      "source": "assets/regular/timer.svg",
+      "sha256": "eccb04ff7903c451948aba91d91606eba71d9e050ed52b9e14a0e11199379d0e",
+      "web": "web/timer.svg",
+      "android": "android/res/drawable/stemkey_ic_timer.xml",
+      "drawable": "stemkey_ic_timer"
+    }
+  },
+  "roles": {
+    "nav.assets": {
+      "group": "Android 主导航",
+      "icon": "wallet",
+      "label": {
+        "zh-Hans": "资产",
+        "en": "Assets"
+      },
+      "placement": "底栏／侧栏，和本地钱包共享。",
+      "selectedIcon": "wallet-fill"
+    },
+    "nav.spaces": {
+      "group": "Android 主导航",
+      "icon": "users-three",
+      "label": {
+        "zh-Hans": "共享空间",
+        "en": "Spaces"
+      },
+      "placement": "保留待审批数量角标及语义。",
+      "selectedIcon": "users-three-fill"
+    },
+    "nav.activity": {
+      "group": "Android 主导航",
+      "icon": "list-bullets",
+      "label": {
+        "zh-Hans": "交易动态",
+        "en": "Activity"
+      },
+      "placement": "交易清单和状态由文字区别。",
+      "selectedIcon": "list-bullets-fill"
+    },
+    "nav.apps": {
+      "group": "Android 主导航",
+      "icon": "squares-four",
+      "label": {
+        "zh-Hans": "应用",
+        "en": "Apps"
+      },
+      "placement": "应用集合。",
+      "selectedIcon": "squares-four-fill"
+    },
+    "nav.settings": {
+      "group": "Android 主导航",
+      "icon": "gear-six",
+      "label": {
+        "zh-Hans": "设置",
+        "en": "Settings"
+      },
+      "placement": "全局设置入口。",
+      "selectedIcon": "gear-six-fill"
+    },
+    "web.local": {
+      "group": "Chromium 侧栏",
+      "icon": "wallet",
+      "label": {
+        "zh-Hans": "本地钱包",
+        "en": "Local wallet"
+      },
+      "placement": "与 Android 资产共用钱包含义。",
+      "selectedIcon": "wallet-fill"
+    },
+    "web.inbox": {
+      "group": "Chromium 侧栏",
+      "icon": "tray",
+      "label": {
+        "zh-Hans": "审批收件箱",
+        "en": "Approval inbox"
+      },
+      "placement": "与共享空间审批入口共用。",
+      "selectedIcon": "tray-fill"
+    },
+    "web.contracts": {
+      "group": "Chromium 侧栏",
+      "icon": "file-code",
+      "label": {
+        "zh-Hans": "合约请求",
+        "en": "Contract requests"
+      },
+      "placement": "和普通审批收件箱分开。",
+      "selectedIcon": "file-code-fill"
+    },
+    "web.devices": {
+      "group": "Chromium 侧栏",
+      "icon": "devices",
+      "label": {
+        "zh-Hans": "已配对设备",
+        "en": "Paired devices"
+      },
+      "placement": "跨端复用。",
+      "selectedIcon": "devices-fill"
+    },
+    "web.websites": {
+      "group": "Chromium 侧栏",
+      "icon": "browser",
+      "label": {
+        "zh-Hans": "网站连接",
+        "en": "Website connections"
+      },
+      "placement": "与应用集合分开。",
+      "selectedIcon": "browser-fill"
+    },
+    "asset.send": {
+      "group": "资产",
+      "icon": "arrow-up-right",
+      "label": {
+        "zh-Hans": "转账",
+        "en": "Send"
+      },
+      "placement": "箭头离开，保留动作文字。"
+    },
+    "asset.receive": {
+      "group": "资产",
+      "icon": "arrow-down-left",
+      "label": {
+        "zh-Hans": "收款",
+        "en": "Receive"
+      },
+      "placement": "箭头进入，保留动作文字。"
+    },
+    "asset.bridge": {
+      "group": "资产",
+      "icon": "arrows-left-right",
+      "label": {
+        "zh-Hans": "跨链桥",
+        "en": "Bridge"
+      },
+      "placement": "两条水平反向箭头，左到右表达跨链往返。"
+    },
+    "asset.intercell_messages": {
+      "group": "资产",
+      "icon": "envelope-simple",
+      "label": {
+        "zh-Hans": "Intercell 消息",
+        "en": "Intercell messages"
+      },
+      "placement": "跨链页消息入口的行首，20dp。"
+    },
+    "asset.cells": {
+      "group": "资产",
+      "icon": "cube",
+      "label": {
+        "zh-Hans": "管理 Cell",
+        "en": "Manage Cells"
+      },
+      "placement": "立方体只标记 Cell 实体。"
+    },
+    "asset.scan": {
+      "group": "资产",
+      "icon": "scan",
+      "label": {
+        "zh-Hans": "扫描二维码",
+        "en": "Scan QR code"
+      },
+      "placement": "打开相机扫描。"
+    },
+    "asset.show_qr": {
+      "group": "资产",
+      "icon": "qr-code",
+      "label": {
+        "zh-Hans": "显示收款码",
+        "en": "Show QR code"
+      },
+      "placement": "展示本机的码。"
+    },
+    "asset.library": {
+      "group": "资产",
+      "icon": "stack",
+      "label": {
+        "zh-Hans": "代币与收藏品",
+        "en": "Tokens and collectibles"
+      },
+      "placement": "资产管理清单中能力可用时加前导。"
+    },
+    "asset.staking": {
+      "group": "资产",
+      "icon": "coins",
+      "label": {
+        "zh-Hans": "质押",
+        "en": "Staking"
+      },
+      "placement": "资产管理中的质押入口。"
+    },
+    "asset.markets": {
+      "group": "资产",
+      "icon": "chart-line-up",
+      "label": {
+        "zh-Hans": "市场",
+        "en": "Markets"
+      },
+      "placement": "资产管理中的行情入口。"
+    },
+    "settings.wallets": {
+      "group": "设置",
+      "icon": "wallet",
+      "label": {
+        "zh-Hans": "钱包列表",
+        "en": "Wallet list"
+      },
+      "placement": "前导，钱包集合。"
+    },
+    "settings.accounts": {
+      "group": "设置",
+      "icon": "user-circle",
+      "label": {
+        "zh-Hans": "账户",
+        "en": "Accounts"
+      },
+      "placement": "前导，和钱包区分。"
+    },
+    "settings.backup": {
+      "group": "设置",
+      "icon": "archive",
+      "label": {
+        "zh-Hans": "备份与恢复",
+        "en": "Backup and recovery"
+      },
+      "placement": "前导，备份存档。与审批托盘不同。"
+    },
+    "settings.language": {
+      "group": "设置",
+      "icon": "translate",
+      "label": {
+        "zh-Hans": "语言",
+        "en": "Language"
+      },
+      "placement": "前导，值能换到下一行。"
+    },
+    "settings.appearance": {
+      "group": "设置",
+      "icon": "circle-half-tilt",
+      "label": {
+        "zh-Hans": "外观",
+        "en": "Appearance"
+      },
+      "placement": "固定图形，右侧文字显示当前主题。"
+    },
+    "settings.devices": {
+      "group": "设置",
+      "icon": "devices",
+      "label": {
+        "zh-Hans": "已配对设备",
+        "en": "Paired devices"
+      },
+      "placement": "设置与侧栏复用。"
+    },
+    "settings.biometric": {
+      "group": "设置",
+      "icon": "fingerprint",
+      "label": {
+        "zh-Hans": "生物识别解锁",
+        "en": "Biometric unlock"
+      },
+      "placement": "仅表示生物验证。"
+    },
+    "settings.passkey": {
+      "group": "设置",
+      "icon": "key",
+      "label": {
+        "zh-Hans": "通行密钥解锁",
+        "en": "Passkey unlock"
+      },
+      "placement": "密钥与签名入口分开。"
+    },
+    "settings.password": {
+      "group": "设置",
+      "icon": "password",
+      "label": {
+        "zh-Hans": "修改密码",
+        "en": "Change password"
+      },
+      "placement": "密码输入与通行密钥分开。"
+    },
+    "settings.network": {
+      "group": "设置",
+      "icon": "tree-structure",
+      "label": {
+        "zh-Hans": "网络配置",
+        "en": "Network profile"
+      },
+      "placement": "有多网络结构时使用。"
+    },
+    "settings.explorers": {
+      "group": "设置",
+      "icon": "compass",
+      "label": {
+        "zh-Hans": "区块浏览器",
+        "en": "Block explorers"
+      },
+      "placement": "配置浏览器，外部跳转使用独立箭头。"
+    },
+    "settings.proof": {
+      "group": "设置",
+      "icon": "seal-check",
+      "label": {
+        "zh-Hans": "消息证明",
+        "en": "Message proofs"
+      },
+      "placement": "证明/验证工具，不作为交易确认状态。"
+    },
+    "settings.lock": {
+      "group": "设置",
+      "icon": "lock-simple",
+      "label": {
+        "zh-Hans": "锁定钱包",
+        "en": "Lock wallet"
+      },
+      "placement": "普通次操作。"
+    },
+    "space.inbox": {
+      "group": "空间与设备",
+      "icon": "tray",
+      "label": {
+        "zh-Hans": "审批收件箱",
+        "en": "Approval inbox"
+      },
+      "placement": "打开待办，和文件导入区分。"
+    },
+    "space.review": {
+      "group": "空间与设备",
+      "icon": "clipboard-text",
+      "label": {
+        "zh-Hans": "审查请求",
+        "en": "Review request"
+      },
+      "placement": "阅读、审查内容。"
+    },
+    "space.sign": {
+      "group": "空间与设备",
+      "icon": "signature",
+      "label": {
+        "zh-Hans": "签名",
+        "en": "Sign"
+      },
+      "placement": "有签名语义时显示，标签不可省。"
+    },
+    "space.approve": {
+      "group": "空间与设备",
+      "icon": "check",
+      "label": {
+        "zh-Hans": "批准",
+        "en": "Approve"
+      },
+      "placement": "动作勾与圆形确认状态区分。"
+    },
+    "space.create": {
+      "group": "空间与设备",
+      "icon": "plus",
+      "label": {
+        "zh-Hans": "创建空间",
+        "en": "Create space"
+      },
+      "placement": "明确实体名。"
+    },
+    "space.invite": {
+      "group": "空间与设备",
+      "icon": "user-plus",
+      "label": {
+        "zh-Hans": "邀请成员",
+        "en": "Invite member"
+      },
+      "placement": "邀请成员，和配对设备区分。"
+    },
+    "space.import": {
+      "group": "空间与设备",
+      "icon": "file-arrow-up",
+      "label": {
+        "zh-Hans": "导入文件",
+        "en": "Import file"
+      },
+      "placement": "文件进入应用。贴入文本用普通文字动作。"
+    },
+    "space.download": {
+      "group": "空间与设备",
+      "icon": "download-simple",
+      "label": {
+        "zh-Hans": "下载文件",
+        "en": "Download file"
+      },
+      "placement": "保存文件到设备。"
+    },
+    "space.share": {
+      "group": "空间与设备",
+      "icon": "share-network",
+      "label": {
+        "zh-Hans": "分享链接",
+        "en": "Share link"
+      },
+      "placement": "打开系统分享，标签指明地址、付款请求、邀请或其他分享对象。"
+    },
+    "device.pair": {
+      "group": "空间与设备",
+      "icon": "link-simple",
+      "label": {
+        "zh-Hans": "配对设备",
+        "en": "Pair device"
+      },
+      "placement": "设备关联，标签说出对象。"
+    },
+    "device.disconnect": {
+      "group": "空间与设备",
+      "icon": "link-break",
+      "label": {
+        "zh-Hans": "解除连接",
+        "en": "Disconnect"
+      },
+      "placement": "断开网站或设备连接，明确对象。"
+    },
+    "device.forget": {
+      "group": "空间与设备",
+      "icon": "trash",
+      "label": {
+        "zh-Hans": "移除设备",
+        "en": "Forget device"
+      },
+      "placement": "危险确认以文字为主，图标可省。"
+    },
+    "detail.copy": {
+      "group": "详情与通用",
+      "icon": "copy",
+      "label": {
+        "zh-Hans": "复制地址",
+        "en": "Copy address"
+      },
+      "placement": "适用于 ReviewRow 的地址、哈希、公钥、交易 ID 与浏览器复制。"
+    },
+    "detail.copied": {
+      "group": "详情与通用",
+      "icon": "check",
+      "label": {
+        "zh-Hans": "已复制",
+        "en": "Copied"
+      },
+      "placement": "同一按钮内反馈，朗读已复制，按钮大小不变。"
+    },
+    "action.refresh": {
+      "group": "详情与通用",
+      "icon": "arrows-clockwise",
+      "label": {
+        "zh-Hans": "刷新",
+        "en": "Refresh"
+      },
+      "placement": "主动动作。"
+    },
+    "action.search": {
+      "group": "详情与通用",
+      "icon": "magnifying-glass",
+      "label": {
+        "zh-Hans": "搜索",
+        "en": "Search"
+      },
+      "placement": "工具栏入口。"
+    },
+    "action.filter": {
+      "group": "详情与通用",
+      "icon": "funnel-simple",
+      "label": {
+        "zh-Hans": "筛选",
+        "en": "Filter"
+      },
+      "placement": "工具栏入口。"
+    },
+    "action.back": {
+      "group": "详情与通用",
+      "icon": "arrow-left",
+      "label": {
+        "zh-Hans": "返回",
+        "en": "Back"
+      },
+      "placement": "跨页面返回，按阅读方向调整。"
+    },
+    "action.disclosure": {
+      "group": "详情与通用",
+      "icon": "caret-down",
+      "label": {
+        "zh-Hans": "展开",
+        "en": "Expand"
+      },
+      "placement": "折叠区域收起时显示 caret-down，展开时配对 caret-up。"
+    },
+    "action.open_row": {
+      "group": "详情与通用",
+      "icon": "caret-right",
+      "label": {
+        "zh-Hans": "打开详情",
+        "en": "Open details"
+      },
+      "placement": "行尾弱提示，使用行已有文本。"
+    },
+    "action.external": {
+      "group": "详情与通用",
+      "icon": "arrow-square-out",
+      "label": {
+        "zh-Hans": "在浏览器中打开",
+        "en": "Open in browser"
+      },
+      "placement": "外部目的地。"
+    },
+    "action.close": {
+      "group": "详情与通用",
+      "icon": "x",
+      "label": {
+        "zh-Hans": "关闭",
+        "en": "Close"
+      },
+      "placement": "关闭面板或弹窗。"
+    },
+    "status.pending": {
+      "group": "状态",
+      "icon": "clock",
+      "label": {
+        "zh-Hans": "待处理",
+        "en": "Pending"
+      },
+      "placement": "待审批、待确认等尚未完成状态，始终带文本。"
+    },
+    "status.syncing": {
+      "group": "状态",
+      "icon": "spinner-gap",
+      "label": {
+        "zh-Hans": "正在同步",
+        "en": "Syncing"
+      },
+      "placement": "仅用于实际进行中的同步或网络工作。系统减少动效时用静态图形和状态文字。"
+    },
+    "status.confirmed": {
+      "group": "状态",
+      "icon": "check-circle",
+      "label": {
+        "zh-Hans": "已确认",
+        "en": "Confirmed"
+      },
+      "placement": "圆形勾与批准动作区分。"
+    },
+    "status.attention": {
+      "group": "状态",
+      "icon": "warning",
+      "label": {
+        "zh-Hans": "需要注意",
+        "en": "Needs attention"
+      },
+      "placement": "警告，不等同失败。"
+    },
+    "status.error": {
+      "group": "状态",
+      "icon": "x-circle",
+      "label": {
+        "zh-Hans": "失败",
+        "en": "Failed"
+      },
+      "placement": "已失败、拒绝或出错时附准确状态标签。"
+    },
+    "status.offline": {
+      "group": "状态",
+      "icon": "wifi-slash",
+      "label": {
+        "zh-Hans": "离线",
+        "en": "Offline"
+      },
+      "placement": "节点和设备离线的文字照常显示。"
+    },
+    "status.info": {
+      "group": "状态",
+      "icon": "info",
+      "label": {
+        "zh-Hans": "说明",
+        "en": "Information"
+      },
+      "placement": "有实际解释内容的提示。"
+    },
+    "action.paste": {
+      "group": "action",
+      "icon": "clipboard",
+      "label": {
+        "zh-Hans": "粘贴",
+        "en": "Paste"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.edit": {
+      "group": "action",
+      "icon": "pencil-simple",
+      "label": {
+        "zh-Hans": "编辑",
+        "en": "Edit"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.open_file": {
+      "group": "action",
+      "icon": "file-arrow-up",
+      "label": {
+        "zh-Hans": "打开文件",
+        "en": "Open file"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.export_file": {
+      "group": "action",
+      "icon": "download-simple",
+      "label": {
+        "zh-Hans": "导出文件",
+        "en": "Export file"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.collapse": {
+      "group": "action",
+      "icon": "caret-up",
+      "label": {
+        "zh-Hans": "收起",
+        "en": "Collapse"
+      },
+      "placement": "trailing",
+      "sizeDp": 16
+    },
+    "action.show_code": {
+      "group": "action",
+      "icon": "qr-code",
+      "label": {
+        "zh-Hans": "显示二维码",
+        "en": "Show QR code"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.verify": {
+      "group": "action",
+      "icon": "seal-check",
+      "label": {
+        "zh-Hans": "验证",
+        "en": "Verify"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.review": {
+      "group": "action",
+      "icon": "clipboard-text",
+      "label": {
+        "zh-Hans": "核对",
+        "en": "Review"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.add": {
+      "group": "action",
+      "icon": "plus",
+      "label": {
+        "zh-Hans": "添加",
+        "en": "Add"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "action.clear": {
+      "group": "action",
+      "icon": "x",
+      "label": {
+        "zh-Hans": "清除搜索",
+        "en": "Clear search"
+      },
+      "placement": "iconOnly",
+      "sizeDp": 18
+    },
+    "detail.copy_id": {
+      "group": "detail",
+      "icon": "copy",
+      "label": {
+        "zh-Hans": "复制交易 ID",
+        "en": "Copy transaction ID"
+      },
+      "placement": "iconOnly",
+      "sizeDp": 20
+    },
+    "detail.copy_identifier": {
+      "group": "detail",
+      "icon": "copy",
+      "label": {
+        "zh-Hans": "复制{字段名}",
+        "en": "Copy {field name}"
+      },
+      "placement": "iconOnly",
+      "sizeDp": 20
+    },
+    "detail.activity": {
+      "group": "detail",
+      "icon": "list-bullets",
+      "label": {
+        "zh-Hans": "交易动态",
+        "en": "View activity"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "detail.artwork": {
+      "group": "detail",
+      "icon": "image-square",
+      "label": {
+        "zh-Hans": "查看作品",
+        "en": "View artwork"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "detail.attachment_image": {
+      "group": "detail",
+      "icon": "image-square",
+      "label": {
+        "zh-Hans": "选择图片",
+        "en": "Choose image"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.native_gallery": {
+      "group": "asset",
+      "icon": "stack",
+      "label": {
+        "zh-Hans": "Stem 收藏品",
+        "en": "Stem collectibles"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.capped_tokens": {
+      "group": "asset",
+      "icon": "coins",
+      "label": {
+        "zh-Hans": "限量代币",
+        "en": "Capped tokens"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.pin": {
+      "group": "asset",
+      "icon": "push-pin",
+      "label": {
+        "zh-Hans": "置顶",
+        "en": "Pin"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.unpin": {
+      "group": "asset",
+      "icon": "push-pin-slash",
+      "label": {
+        "zh-Hans": "取消置顶",
+        "en": "Unpin"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.create_collectible": {
+      "group": "asset",
+      "icon": "plus",
+      "label": {
+        "zh-Hans": "创建收藏品",
+        "en": "Create collectible"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.create_token": {
+      "group": "asset",
+      "icon": "plus",
+      "label": {
+        "zh-Hans": "创建代币",
+        "en": "Create token"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.artwork_placeholder": {
+      "group": "asset",
+      "icon": "image-square",
+      "label": {
+        "zh-Hans": "暂无作品预览",
+        "en": "Artwork preview unavailable"
+      },
+      "placement": "placeholder",
+      "sizeDp": 24
+    },
+    "asset.zoom_in": {
+      "group": "asset",
+      "icon": "magnifying-glass-plus",
+      "label": {
+        "zh-Hans": "放大",
+        "en": "Zoom in"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.zoom_out": {
+      "group": "asset",
+      "icon": "magnifying-glass-minus",
+      "label": {
+        "zh-Hans": "缩小",
+        "en": "Zoom out"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.transfer_collectible": {
+      "group": "asset",
+      "icon": "arrow-up-right",
+      "label": {
+        "zh-Hans": "转移收藏品",
+        "en": "Transfer collectible"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.bridge_direction": {
+      "group": "asset",
+      "icon": "arrows-left-right",
+      "label": {
+        "zh-Hans": "跨链转换",
+        "en": "Bridge direction"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "asset.manage_chain_cell": {
+      "group": "asset",
+      "icon": "cube",
+      "label": {
+        "zh-Hans": "管理 Cell",
+        "en": "Manage Cells"
+      },
+      "placement": "leading",
+      "sizeDp": 20
+    },
+    "recipient.open": {
+      "group": "recipient",
+      "icon": "address-book",
+      "label": {
+        "zh-Hans": "收款人",
+        "en": "Recipients"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "recipient.add": {
+      "group": "recipient",
+      "icon": "user-plus",
+      "label": {
+        "zh-Hans": "添加收款人",
+        "en": "Add recipient"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "recipient.search": {
+      "group": "recipient",
+      "icon": "magnifying-glass",
+      "label": {
+        "zh-Hans": "搜索收款人",
+        "en": "Search recipients"
+      },
+      "placement": "fieldLeading",
+      "sizeDp": 18
+    },
+    "wallet.search_accounts": {
+      "group": "wallet",
+      "icon": "magnifying-glass",
+      "label": {
+        "zh-Hans": "搜索账户",
+        "en": "Search accounts"
+      },
+      "placement": "fieldLeading",
+      "sizeDp": 18
+    },
+    "wallet.add_account": {
+      "group": "wallet",
+      "icon": "user-plus",
+      "label": {
+        "zh-Hans": "添加账户",
+        "en": "Add account"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.add_watch": {
+      "group": "wallet",
+      "icon": "eye",
+      "label": {
+        "zh-Hans": "添加只读账户",
+        "en": "Add read-only account"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.add_wallet": {
+      "group": "wallet",
+      "icon": "plus",
+      "label": {
+        "zh-Hans": "添加钱包",
+        "en": "Add wallet"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.unlock": {
+      "group": "wallet",
+      "icon": "lock-simple-open",
+      "label": {
+        "zh-Hans": "解锁钱包",
+        "en": "Unlock wallet"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.restore": {
+      "group": "wallet",
+      "icon": "archive",
+      "label": {
+        "zh-Hans": "恢复钱包",
+        "en": "Restore wallet"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.confirm_status": {
+      "group": "wallet",
+      "icon": "check",
+      "label": {
+        "zh-Hans": "当前账户",
+        "en": "Current account"
+      },
+      "placement": "state",
+      "sizeDp": 16
+    },
+    "wallet.payment_asset_picker": {
+      "group": "wallet",
+      "icon": "caret-down",
+      "label": {
+        "zh-Hans": "选择资产",
+        "en": "Choose asset"
+      },
+      "placement": "trailing",
+      "sizeDp": 16
+    },
+    "wallet.copy_code": {
+      "group": "wallet",
+      "icon": "copy",
+      "label": {
+        "zh-Hans": "复制配对码",
+        "en": "Copy pairing code"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.transfer_receive": {
+      "group": "wallet",
+      "icon": "arrow-down-left",
+      "label": {
+        "zh-Hans": "接收资料",
+        "en": "Receive transfer"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "wallet.transfer_send": {
+      "group": "wallet",
+      "icon": "arrow-up-right",
+      "label": {
+        "zh-Hans": "发送到另一台设备",
+        "en": "Send to another device"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "backup.create": {
+      "group": "backup",
+      "icon": "file-lock",
+      "label": {
+        "zh-Hans": "创建加密备份",
+        "en": "Create encrypted backup"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "backup.check": {
+      "group": "backup",
+      "icon": "file-magnifying-glass",
+      "label": {
+        "zh-Hans": "核对备份文件",
+        "en": "Check backup file"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "backup.cloud_upload": {
+      "group": "backup",
+      "icon": "cloud-arrow-up",
+      "label": {
+        "zh-Hans": "保存到 Google Drive",
+        "en": "Save to Google Drive"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "backup.cloud_check": {
+      "group": "backup",
+      "icon": "cloud-arrow-down",
+      "label": {
+        "zh-Hans": "核对 Google Drive 备份",
+        "en": "Check Google Drive backup"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "app.connections": {
+      "group": "app",
+      "icon": "link-simple",
+      "label": {
+        "zh-Hans": "已连接网站",
+        "en": "Connected apps"
+      },
+      "placement": "leading",
+      "sizeDp": 20
+    },
+    "app.requests": {
+      "group": "app",
+      "icon": "tray",
+      "label": {
+        "zh-Hans": "网站请求",
+        "en": "Website requests"
+      },
+      "placement": "leading",
+      "sizeDp": 20
+    },
+    "app.contract_requests": {
+      "group": "app",
+      "icon": "file-code",
+      "label": {
+        "zh-Hans": "合约请求",
+        "en": "Contract requests"
+      },
+      "placement": "leading",
+      "sizeDp": 20
+    },
+    "app.contract_retry": {
+      "group": "app",
+      "icon": "arrows-clockwise",
+      "label": {
+        "zh-Hans": "重试保存签名结果",
+        "en": "Retry saving signatures"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "app.contract_transfer_code": {
+      "group": "app",
+      "icon": "qr-code",
+      "label": {
+        "zh-Hans": "用接收码发送",
+        "en": "Send using a receiving code"
+      },
+      "placement": "leading",
+      "sizeDp": 18
+    },
+    "activity.in": {
+      "group": "activity",
+      "icon": "arrow-down-left",
+      "label": {
+        "zh-Hans": "收到",
+        "en": "Received"
+      },
+      "placement": "state",
+      "sizeDp": 16
+    },
+    "activity.out": {
+      "group": "activity",
+      "icon": "arrow-up-right",
+      "label": {
+        "zh-Hans": "发出",
+        "en": "Sent"
+      },
+      "placement": "state",
+      "sizeDp": 16
+    },
+    "activity.unknown": {
+      "group": "activity",
+      "icon": "warning",
+      "label": {
+        "zh-Hans": "提交状态未确认",
+        "en": "Submission unverified"
+      },
+      "placement": "state",
+      "sizeDp": 18
+    },
+    "activity.submitted": {
+      "group": "activity",
+      "icon": "paper-plane-tilt",
+      "label": {
+        "zh-Hans": "已提交",
+        "en": "Submitted"
+      },
+      "placement": "state",
+      "sizeDp": 18
+    },
+    "activity.expired": {
+      "group": "activity",
+      "icon": "timer",
+      "label": {
+        "zh-Hans": "已过期",
+        "en": "Expired"
+      },
+      "placement": "state",
+      "sizeDp": 18
+    },
+    "activity.rejected": {
+      "group": "activity",
+      "icon": "x-circle",
+      "label": {
+        "zh-Hans": "已拒绝",
+        "en": "Rejected"
+      },
+      "placement": "state",
+      "sizeDp": 18
+    },
+    "activity.settled": {
+      "group": "activity",
+      "icon": "check-circle",
+      "label": {
+        "zh-Hans": "已结算",
+        "en": "Settled"
+      },
+      "placement": "state",
+      "sizeDp": 18
+    }
+  }
+}

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 315 96" role="img" aria-labelledby="title" color="#152B50">
+  <title id="title">STEM</title>
+  <g fill="currentColor">
+<path id="stem-symbol" d="M12 20H30V30L41 41L66 14H84V33L63 54H84V72H66L52 58V84H34V58L12 36Z"/>
+<g id="stem-wordmark" transform="translate(108 23)">
+<g transform="translate(0 0)"><path id="letter-s" d="M19 -.65H40V8.5H19C12.6 8.5 9.6 10.6 9.6 14.5C9.6 18.35 12.3 20.05 19.1 21.45L25.2 22.65C36.7 24.9 42 29.35 42 37.1C42 46.65 34.7 52.65 22.7 52.65H1V43.5H22.3C29.1 43.5 32.5 41.3 32.5 37.4C32.5 33.7 29.7 31.9 22.8 30.5L17.1 29.3C5.7 27 0 22.6 0 14.8C0 5.3 7.5 -.65 19 -.65Z"/></g>
+<g transform="translate(46 0)"><path id="letter-t" d="M0 0H43V9.1H26.1V52H16.9V9.1H0Z"/></g>
+<g transform="translate(95 0)"><path id="letter-e" d="M0 0H38V9.1H9.3V21.4H34V30.15H9.3V42.9H38V52H0Z"/></g>
+<g transform="translate(141.5 0)"><path id="letter-m" d="M0 0H9.8L26.5 24.1L43.2 0H53V52H43.9V14.8L29.4 35.4H23.6L9.1 14.8V52H0Z"/></g>
+</g>
+  </g>
+</svg>

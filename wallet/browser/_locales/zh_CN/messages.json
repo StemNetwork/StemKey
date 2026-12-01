@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "StemKey" },
+  "extensionDescription": { "message": "通过 StemKey 发送付款、验证消息证明并交换加密审批。" },
+  "openWallet": { "message": "打开 StemKey" }
+}
