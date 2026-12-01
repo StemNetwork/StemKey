@@ -180,6 +180,8 @@
     <string name="node_profile_note">保存节点地址前，需要确认两个节点都与当前配置匹配。</string>
     <string name="node_ckb_rpc">CKB RPC 网址</string>
     <string name="node_stem_host">Stem 节点地址</string>
+    <string name="node_stem_https_rpc">Stem HTTPS RPC 网址</string>
+    <string name="node_stem_https_url">请输入有效的 Stem HTTPS 网址。</string>
     <string name="node_stem_port">Stem 客户端端口</string>
     <string name="node_check_connection">检查连接</string>
     <string name="node_check_and_save">检查并保存</string>

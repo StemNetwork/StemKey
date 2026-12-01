@@ -152,8 +152,8 @@ cd wallet/android
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Use
 `-PwalletAbis=x86_64` for an emulator-only build. A release build requires an
 HTTPS CKB endpoint. For emulator devnet connections, use the debug APK and
-the host address `10.0.2.2`. The Stem endpoint is the native Jolteon TCP
-client port, which should be reachable over a trusted network.
+the host address `10.0.2.2`. Android can connect to a Stem HTTPS wallet gateway
+or reach a native Jolteon TCP client port over a trusted network.
 
 ## Display preferences
 
@@ -288,6 +288,17 @@ python3 wallet/profile.py \
 Pass `--ckb-genesis` for an unbridged deployment. The optional
 `--checkpoint-type` file contains the full CKB Jolteon Checkpoint Type Script
 with `hash_type` set to `data2`, as published by the Jolteon checkpoint relay.
+
+For Android HTTPS, start the wallet gateway in Android mode and reverse-proxy
+`/android` over HTTPS. Export the Android profile with
+`--stem-https-rpc https://example.org/android` in place of the TCP host and port.
+The exported profile uses `stem.https_rpc`. A profile with `stem.host` and
+`stem.port` connects over the native TCP client port.
+
+```sh
+python3 wallet/stem_gateway.py --android --port 8043 --node-port 8041
+```
+
 Open **Settings → Network → Import network profile** or paste the JSON on
 the Network page. The app checks both genesis identities before saving. A
 bridged profile also pins the vault Type, burn code
@@ -300,7 +311,7 @@ After upgrading a replica or restoring a state snapshot, use a CKB checkpoint
 at or after that Stem height to fetch proofs automatically.
 
 To change servers for the same deployment, edit the CKB RPC URL or the Stem
-host and client port in **Settings → Network**. **Check and save** checks the
+endpoint in **Settings → Network**. **Check and save** checks the
 CKB genesis and Indexer and the Stem network against the imported profile.
 Both nodes must pass before the wallet stores the new endpoints. **Check
 connection** tests the current endpoints without writing to the profile.

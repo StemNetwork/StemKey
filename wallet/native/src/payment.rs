@@ -94,8 +94,9 @@ pub(crate) struct Ckb {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Stem {
-    host: String,
-    port: u16,
+    host: Option<String>,
+    port: Option<u16>,
+    https_rpc: Option<String>,
     #[serde(deserialize_with = "hash")]
     pub(crate) network: Byte32,
     #[serde(deserialize_with = "hash")]
@@ -150,13 +151,18 @@ impl Profile {
             self.ckb.rpc.len() <= 1024 && (self.ckb.rpc.starts_with("https://") || self.ckb.rpc.starts_with("http://")),
             "CKB RPC must be an HTTP(S) URL"
         );
-        ensure!(
-            !self.stem.host.is_empty()
-                && self.stem.host.len() <= 253
-                && self.stem.host.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b':'))
-                && self.stem.port != 0,
-            "Invalid STEM node host or port",
-        );
+        match (&self.stem.host, self.stem.port, &self.stem.https_rpc) {
+            (Some(host), Some(port), None) => ensure!(
+                !host.is_empty() && host.len() <= 253 && port != 0
+                    && host.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b':')),
+                "Invalid STEM node host or port",
+            ),
+            (None, None, Some(rpc)) => ensure!(
+                rpc.len() <= 1024 && rpc.starts_with("https://") && rpc.len() > "https://".len(),
+                "Stem RPC must be an HTTPS URL",
+            ),
+            _ => anyhow::bail!("Provide one Stem endpoint: an HTTPS RPC URL or a host and port"),
+        }
         ensure!(
             self.ckb.genesis != H256::default() && self.stem.network != Byte32::default() && self.stem.lock_code != Byte32::default(),
             "Network and Lock hashes must be configured"

@@ -63,6 +63,12 @@ pub(crate) fn exchange(body: &Value, kind: u32, packet: Vec<u8>) -> Result<Value
     if let Some(reply) = TEST_TRANSPORT.with(|entry| entry.borrow_mut().as_mut().map(|reply| reply(kind, &packet))) {
         return checked_reply(reply?);
     }
+    if let Some(_endpoint) = body["https_rpc"].as_str() {
+        #[cfg(target_os = "android")]
+        return checked_reply(crate::android_rpc::exchange(_endpoint, kind, &packet)?);
+        #[cfg(not(target_os = "android"))]
+        anyhow::bail!("STEM HTTPS transport is unavailable outside Android");
+    }
     let host = body["host"].as_str().context("Missing STEM host")?;
     let port = body["port"].as_u64().context("Missing STEM port")?;
     let mut addresses = (host, u16::try_from(port)?).to_socket_addrs()?;

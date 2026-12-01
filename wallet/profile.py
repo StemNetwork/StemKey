@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,8 +33,9 @@ def main():
     parser.add_argument("--ckb-genesis", help="required for an unbridged deployment")
     parser.add_argument("--ckb-hrp", choices=("ckb", "ckt"), required=True)
     parser.add_argument("--ckb-secp-dep", type=parse_point, required=True)
-    parser.add_argument("--stem-host", required=True)
-    parser.add_argument("--stem-port", type=int, required=True, help="Jolteon client port")
+    parser.add_argument("--stem-host")
+    parser.add_argument("--stem-port", type=int, help="Jolteon client port")
+    parser.add_argument("--stem-https-rpc", help="public HTTPS address of the Android wallet gateway")
     parser.add_argument("--stem-rpc", help="HTTPS address of the browser wallet gateway")
     parser.add_argument("--stem-lock", type=Path, required=True, help="deployed stem-lock ELF")
     parser.add_argument("--stem-lock-dep", type=parse_point, required=True)
@@ -89,8 +91,21 @@ def main():
     ckb_genesis = bridge["l1_genesis"] if bridge else args.ckb_genesis
     if not ckb_genesis or (args.ckb_genesis and args.ckb_genesis.lower() != ckb_genesis.lower()):
         parser.error("provide the matching CKB genesis")
-    if not 1 <= args.stem_port <= 65535:
-        parser.error("invalid Jolteon client port")
+    if args.stem_https_rpc:
+        try:
+            url = urlsplit(args.stem_https_rpc)
+            valid = (args.stem_https_rpc.startswith("https://") and len(args.stem_https_rpc) <= 1024
+                     and url.hostname and url.username is None and url.password is None and not url.fragment
+                     and (url.port is None or 1 <= url.port <= 65535))
+        except ValueError:
+            valid = False
+        if not valid or args.stem_host is not None or args.stem_port is not None or args.stem_rpc:
+            parser.error("provide one Android HTTPS endpoint or the TCP host and port")
+        endpoint = {"https_rpc": args.stem_https_rpc}
+    else:
+        if not args.stem_host or args.stem_port is None or not 1 <= args.stem_port <= 65535:
+            parser.error("provide a Stem host and valid Jolteon client port")
+        endpoint = {"host": args.stem_host, "port": args.stem_port}
 
     code_hash = hashlib.blake2b(args.stem_lock.read_bytes(), digest_size=32,
                                 person=b"ckb-default-hash").hexdigest()
@@ -102,7 +117,7 @@ def main():
             "secp_dep": args.ckb_secp_dep,
         },
         "stem": {
-            "host": args.stem_host, "port": args.stem_port,
+            **endpoint,
             "network": trust["network_id"], "genesis": trust["genesis_id"],
             "committee": trust["initial_committee"], "lock_code": "0x" + code_hash,
             "lock_dep": args.stem_lock_dep,

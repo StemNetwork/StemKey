@@ -4136,6 +4136,40 @@ class WalletDevnetTest {
     }
 
     @Test
+    fun hostedHttpsProfileConfirmsStemPayment() {
+        val encoded = InstrumentationRegistry.getArguments().getString("stemHttpsProfile")
+        assumeTrue(!encoded.isNullOrBlank())
+        val profile = JSONObject(Base64.decode(checkNotNull(encoded), Base64.URL_SAFE).toString(Charsets.UTF_8))
+        val stem = profile.getJSONObject("stem")
+        assertTrue(stem.getString("https_rpc").startsWith("https://"))
+        assertFalse(stem.has("host"))
+        assertFalse(stem.has("port"))
+        timeout = 90_000L
+        model = compose.runOnUiThread { ViewModelProvider(compose.activity)[WalletModel::class.java] }
+        restoreAndConnect(profile)
+        val owner = NativeWallet.json("account", profile, TEST_PHRASE.toByteArray())
+        val beneficiary = NativeWallet.json("account", profile, BENEFICIARY_PHRASE.toByteArray())
+        tab("assets")
+        await("HTTPS Stem balance and CKB indexer") {
+            it.ckbBalance != null && (it.stemBalance?.shannons?.toBigIntegerOrNull() ?: java.math.BigInteger.ZERO) >=
+                20_000_000_000L.toBigInteger()
+        }
+        balanceAction("stem", "Send")
+        fill("Amount in CKB", "100")
+        fill("Fee in CKB", FEE)
+        fill("Stem recipient", beneficiary.getString("stem"))
+        click("Review transaction")
+        val payment = sign(Action.STEM, beneficiary.getString("stem"), expectedAmount = "10000000000")
+        receipt(payment, "HTTPS Stem payment certified") { it.certified != null }
+        val network = NativeWallet.json("stem_query", JSONObject().put("https_rpc", stem.getString("https_rpc"))
+            .put("path", "/stem/wallet-network").put("data", "0x").put("height", 0).put("prove", false))
+        val rows = NativeWallet.json("stem_wallet_activity", JSONObject().put("profile", profile)
+            .put("through", network.getLong("height")).put("limit", 12).put("lock", owner.getString("stem_lock_hash")))
+        assertTrue(rows.getJSONArray("entries").length() > 0)
+        fixtureEvent("walletDevnetTransactions", "Stem HTTPS $payment")
+    }
+
+    @Test
     fun dualNetworkPaymentsAndBridgeRoundTripThroughTheAndroidWallet() {
         val arguments = InstrumentationRegistry.getArguments()
         val application = instrumentation.targetContext

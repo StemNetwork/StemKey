@@ -78,6 +78,7 @@ fn profile(body: &Value) -> Result<Profile> {
 pub(crate) fn query(body: &Value, path: &str, height: u64, data: &[u8]) -> Result<Value> {
     stem_rpc::query(&json!({
         "host": body["profile"]["stem"]["host"], "port": body["profile"]["stem"]["port"],
+        "https_rpc": body["profile"]["stem"]["https_rpc"],
         "path": path, "height": height, "data": hex(data), "prove": true,
     }))
 }

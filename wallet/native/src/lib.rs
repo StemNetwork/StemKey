@@ -2,6 +2,8 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 mod account;
+#[cfg(target_os = "android")]
+mod android_rpc;
 #[allow(dead_code)]
 #[path = "../../../src/l1_proof.rs"]
 mod l1_proof;
@@ -237,6 +239,7 @@ pub extern "system" fn Java_org_stem_wallet_NativeWallet_call(
     use zeroize::Zeroizing;
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
+        android_rpc::initialize(&env)?;
         let action: String = env.get_string(&action)?.into();
         let body: String = env.get_string(&body)?.into();
         let secret = Zeroizing::new(env.convert_byte_array(&secret)?);

@@ -180,6 +180,8 @@
     <string name="node_profile_note">Check both nodes against this profile before saving endpoint changes.</string>
     <string name="node_ckb_rpc">CKB RPC URL</string>
     <string name="node_stem_host">Stem node host</string>
+    <string name="node_stem_https_rpc">Stem HTTPS RPC URL</string>
+    <string name="node_stem_https_url">Enter a valid HTTPS URL for Stem.</string>
     <string name="node_stem_port">Stem client port</string>
     <string name="node_check_connection">Check connection</string>
     <string name="node_check_and_save">Check and save</string>

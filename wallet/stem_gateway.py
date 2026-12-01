@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the browser wallet's STEM proof and submission calls over HTTP."""
+"""Serve StemKey wallet reads and signed submissions behind HTTPS."""
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +12,17 @@ from threading import BoundedSemaphore
 
 MAX_PACKET = 24 * 1024 * 1024
 MAX_REQUEST = 128 * 1024
+MAX_ANDROID_REQUEST = 512 * 1024
+ANDROID_QUERY_PATHS = {
+    "/stem/bridge-lane", "/stem/bridge-withdrawal", "/stem/cell", "/stem/cells",
+    "/stem/execution", "/stem/header", "/stem/intercell/inbox", "/stem/intercell/outbox",
+    "/stem/stake-applied-registry", "/stem/stake-registry-application",
+    "/stem/stake-reward-balance", "/stem/stake-reward-claim", "/stem/stake-reward-epoch",
+    "/stem/transactions", "/stem/wallet-asset-cells", "/stem/wallet-capped-cells",
+    "/stem/wallet-cells", "/stem/wallet-collectible-cells", "/stem/wallet-deposit",
+    "/stem/wallet-lock-snapshot", "/stem/wallet-market-heads", "/stem/wallet-network",
+    "/stem/wallet-reward-epochs", "/stem/wallet-rewards", "/stem/wallet-spore-cells",
+}
 
 
 def varint(value):
@@ -93,10 +104,10 @@ def to_node(method, params):
 
 
 class Gateway(ThreadingHTTPServer):
-    def __init__(self, listen, node):
+    def __init__(self, listen, node, handler=None):
         self.node = node
         self.slots = BoundedSemaphore(16)
-        super().__init__(listen, Handler)
+        super().__init__(listen, handler or Handler)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -161,13 +172,72 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def android_request(body):
+    kind, data = body[0], body[1:]
+    size = len(data)
+    if kind == 20 and size:
+        return kind, data
+    if kind in (22, 24, 26) and size == 8:
+        return kind, data
+    if kind == 25 and 0 < size <= 1024:
+        query = json.loads(data)
+        if (isinstance(query, dict) and set(query) == {"path", "data", "height", "prove"}
+                and isinstance(query["path"], str) and query["path"] in ANDROID_QUERY_PATHS
+                and type(query["prove"]) is bool):
+            hex_bytes(query["data"], 0, 512)
+            uint(query["height"], 2**64 - 1)
+            return kind, data
+    if kind == 27 and (size == 97 and data[0] in (0, 5) or size == 129 and data[0] in (1, 2, 3, 4)):
+        return kind, data
+    if kind == 28 and 112 <= size <= 592 and (size - 80) % 32 == 0:
+        return kind, data
+    if kind == 29 and size in (105, 136, 138, 145, 178):
+        return kind, data
+    raise ValueError("Unsupported Stem Android request")
+
+
+class AndroidHandler(Handler):
+    def do_POST(self):
+        if self.path != "/android":
+            return self.respond(404, {"error": "Unknown wallet endpoint"})
+        if self.headers.get_content_type() != "application/octet-stream":
+            return self.respond(415, {"error": "Use application/octet-stream"})
+        if not self.server.slots.acquire(blocking=False):
+            return self.respond(503, {"error": "Wallet service is busy"})
+        try:
+            self.android_exchange()
+        finally:
+            self.server.slots.release()
+
+    def android_exchange(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 2 <= length <= MAX_ANDROID_REQUEST:
+                return self.respond(413, {"error": "Invalid wallet request length"})
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError("Truncated request")
+            kind, data = android_request(body)
+        except (ValueError, OSError, RecursionError):
+            return self.respond(400, {"error": "Invalid or unsupported Stem wallet request"})
+        try:
+            reply = request_node(self.server.node, kind, data)
+        except (OSError, ValueError, RecursionError):
+            return self.respond(503, {"error": "Stem node is unavailable"})
+        if "error" in reply and not str(reply["error"]).startswith("Wallet readers are busy"):
+            reply = {"error": "Stem node rejected the request"}
+        self.respond(200, reply)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True, type=int, help="local HTTP port behind an HTTPS reverse proxy")
     parser.add_argument("--node-host", default="127.0.0.1")
     parser.add_argument("--node-port", required=True, type=int)
+    parser.add_argument("--android", action="store_true", help="serve the Android HTTPS transport at /android")
     args = parser.parse_args()
-    with Gateway(("127.0.0.1", args.port), (args.node_host, args.node_port)) as gateway:
+    handler = AndroidHandler if args.android else Handler
+    with Gateway(("127.0.0.1", args.port), (args.node_host, args.node_port), handler) as gateway:
         gateway.serve_forever()
 
 

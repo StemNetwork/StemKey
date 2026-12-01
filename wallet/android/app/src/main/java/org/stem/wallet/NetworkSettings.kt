@@ -44,13 +44,25 @@ internal fun stemNodeHost(text: String): String? {
     return host.takeIf { runCatching { URI("http://$authority").host != null }.getOrDefault(false) }
 }
 
-internal data class NodeEndpoints(val ckb: URI, val stemHost: String, val stemPort: Int) {
-    fun changedFrom(profile: JSONObject): Boolean = ckb.toString() != profile.getJSONObject("ckb").getString("rpc") ||
-        stemHost != profile.getJSONObject("stem").getString("host") || stemPort != profile.getJSONObject("stem").getInt("port")
+internal data class NodeEndpoints(val ckb: URI, val stemHost: String? = null, val stemPort: Int? = null, val stemHttps: URI? = null) {
+    fun changedFrom(profile: JSONObject): Boolean {
+        val stem = profile.getJSONObject("stem")
+        if (ckb.toString() != profile.getJSONObject("ckb").getString("rpc")) return true
+        return if (stemHttps != null) stemHttps.toString() != stem.optString("https_rpc")
+            else stemHost != stem.optString("host") || stemPort != stem.optInt("port")
+    }
 
     fun applyTo(profile: JSONObject): JSONObject = JSONObject(profile.toString()).apply {
         getJSONObject("ckb").put("rpc", ckb.toString())
-        getJSONObject("stem").put("host", stemHost).put("port", stemPort)
+        val stem = getJSONObject("stem")
+        if (stemHttps != null) {
+            stem.remove("host")
+            stem.remove("port")
+            stem.put("https_rpc", stemHttps.toString())
+        } else {
+            stem.remove("https_rpc")
+            stem.put("host", stemHost).put("port", stemPort)
+        }
     }
 }
 
@@ -73,8 +85,10 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
     val ckbProfile = profile?.getJSONObject("ckb")
     val stemProfile = profile?.getJSONObject("stem")
     var ckb by rememberSaveable(profile) { mutableStateOf(ckbProfile?.getString("rpc").orEmpty()) }
-    var host by rememberSaveable(profile) { mutableStateOf(stemProfile?.getString("host").orEmpty()) }
-    var port by rememberSaveable(profile) { mutableStateOf(stemProfile?.getInt("port")?.toString().orEmpty()) }
+    val usingHttps = stemProfile?.has("https_rpc") == true
+    var stemRpc by rememberSaveable(profile) { mutableStateOf(stemProfile?.optString("https_rpc").orEmpty()) }
+    var host by rememberSaveable(profile) { mutableStateOf(stemProfile?.optString("host").orEmpty()) }
+    var port by rememberSaveable(profile) { mutableStateOf(stemProfile?.optString("port").orEmpty()) }
     var attempted by rememberSaveable(profile) { mutableStateOf(false) }
     var paste by rememberSaveable { mutableStateOf("") }
     var fileError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -82,10 +96,16 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
     var importRevision by rememberSaveable { mutableIntStateOf(0) }
     val focus = LocalFocusManager.current
     val ckbUrl = ckbRpcUrl(ckb.trim(), BuildConfig.DEBUG)
+    val stemUrl = ckbRpcUrl(stemRpc.trim(), allowHttp = false)
     val stemHost = stemNodeHost(host)
     val stemPort = port.trim().takeIf { it.length <= 5 && it.all { digit -> digit in '0'..'9' } }
         ?.toIntOrNull()?.takeIf { it in 1..65535 }
-    val endpoints = if (ckbUrl != null && stemHost != null && stemPort != null) NodeEndpoints(ckbUrl, stemHost, stemPort) else null
+    val endpoints = when {
+        ckbUrl == null -> null
+        usingHttps -> stemUrl?.let { NodeEndpoints(ckbUrl, stemHttps = it) }
+        stemHost != null && stemPort != null -> NodeEndpoints(ckbUrl, stemHost, stemPort)
+        else -> null
+    }
     val changed = profile != null && (endpoints?.changedFrom(profile) ?: true)
     fun readProfile(content: String) {
         importing = true
@@ -133,12 +153,18 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 NodeHeading(RecipientChain.STEM, check?.stem)
-                Field(stringResource(R.string.node_stem_host), host, { host = it.take(512); editing() },
-                    type = KeyboardType.Uri, autoCorrect = false, isError = attempted && stemHost == null, enabled = !model.busy)
-                if (attempted && stemHost == null) Text(stringResource(R.string.node_stem_host_format), color = MaterialTheme.colorScheme.error)
-                Field(stringResource(R.string.node_stem_port), port, { port = it.take(16); editing() },
-                    type = KeyboardType.Number, isError = attempted && stemPort == null, enabled = !model.busy)
-                if (attempted && stemPort == null) Text(stringResource(R.string.node_stem_port_format), color = MaterialTheme.colorScheme.error)
+                if (usingHttps) {
+                    Field(stringResource(R.string.node_stem_https_rpc), stemRpc, { stemRpc = it.take(2048); editing() },
+                        type = KeyboardType.Uri, autoCorrect = false, isError = attempted && stemUrl == null, enabled = !model.busy)
+                    if (attempted && stemUrl == null) Text(stringResource(R.string.node_stem_https_url), color = MaterialTheme.colorScheme.error)
+                } else {
+                    Field(stringResource(R.string.node_stem_host), host, { host = it.take(512); editing() },
+                        type = KeyboardType.Uri, autoCorrect = false, isError = attempted && stemHost == null, enabled = !model.busy)
+                    if (attempted && stemHost == null) Text(stringResource(R.string.node_stem_host_format), color = MaterialTheme.colorScheme.error)
+                    Field(stringResource(R.string.node_stem_port), port, { port = it.take(16); editing() },
+                        type = KeyboardType.Number, isError = attempted && stemPort == null, enabled = !model.busy)
+                    if (attempted && stemPort == null) Text(stringResource(R.string.node_stem_port_format), color = MaterialTheme.colorScheme.error)
+                }
             }
             if (check?.saved == true) Text(stringResource(R.string.node_endpoints_saved),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.tertiary)

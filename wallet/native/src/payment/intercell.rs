@@ -439,7 +439,9 @@ impl Draft {
                 inbox.insert(id.clone().into()).context("Mailbox history repeats a message ID")?;
             }
             ensure!(inbox.root() == state.consumed, "Mailbox history differs from its live replay root. Import a delivery proof.");
-            let request = json!({"profile": {"stem": {"host": profile.stem.host, "port": profile.stem.port}}});
+            let request = json!({"profile": {"stem": {
+                "host": profile.stem.host, "port": profile.stem.port, "https_rpc": profile.stem.https_rpc,
+            }}});
             let result = crate::proofs::checkpoint_query(&request, "/stem/intercell/outbox", checkpoint.height(), &id)?;
             let record =
                 JsonBytes::deserialize(&result["value"]["record"]).context("Message is absent from the checkpoint outbox proof")?;

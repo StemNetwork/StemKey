@@ -232,9 +232,13 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         }
     }
 
+    private fun stemRequest(): JSONObject = JSONObject().apply {
+        if (stem.has("https_rpc")) put("https_rpc", stem.getString("https_rpc"))
+        else put("host", stem.getString("host")).put("port", stem.getInt("port"))
+    }
+
     fun stemQuery(path: String, data: String = "0x", height: Long = 0, prove: Boolean = false): JSONObject =
-        NativeWallet.json("stem_query", JSONObject()
-            .put("host", stem.getString("host")).put("port", stem.getInt("port"))
+        NativeWallet.json("stem_query", stemRequest()
             .put("path", path).put("height", height).put("data", data).put("prove", prove))
 
     fun checkCkb() {
@@ -427,8 +431,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         }
     }
 
-    fun waitStemHeight(after: Long): Long = NativeWallet.json("stem_watch_height", JSONObject()
-        .put("host", stem.getString("host")).put("port", stem.getInt("port")).put("height", after))
+    fun waitStemHeight(after: Long): Long = NativeWallet.json("stem_watch_height", stemRequest().put("height", after))
         .getLong("height")
 
     fun stemHeight(): Long = stemIdentity().getLong("height")
@@ -1095,8 +1098,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         else PaymentAssetOption(kind, it.getString("id"), it.getString("label"), null)
     }
 
-    private fun stemVaultClock(): JSONObject = NativeWallet.json("stem_header_time",
-        JSONObject().put("host", stem.getString("host")).put("port", stem.getInt("port")))
+    private fun stemVaultClock(): JSONObject = NativeWallet.json("stem_header_time", stemRequest())
 
     private fun governanceNetwork(): JSONObject {
         check(governanceConfig != null) { "This profile has no STEM governance deployment" }
@@ -2674,9 +2676,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             val hash = rpc("send_transaction", JSONObject(receipt.transaction), "passthrough").toString()
             check(hash.equals(receipt.id, true)) { "CKB receipt hash differs" }
         } else {
-            NativeWallet.json("stem_submit", JSONObject()
-                .put("host", stem.getString("host")).put("port", stem.getInt("port"))
-                .put("transaction", receipt.transaction))
+            NativeWallet.json("stem_submit", stemRequest().put("transaction", receipt.transaction))
         }
         return receipt.copy(submitted = true, accepted = !receipt.action.ckbSource || receipt.accepted)
     }

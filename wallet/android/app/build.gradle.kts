@@ -41,8 +41,8 @@ android {
         applicationId = "org.stem.wallet"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         val revision = rootProject.file("../STEM_REVISION").readText().trim()
         buildConfigField("String", "STEM_REVISION", "\"$revision\"")
         buildConfigField("String", "WALLET_PASSKEY_RP_ID", "\"$passkeyDomain\"")
