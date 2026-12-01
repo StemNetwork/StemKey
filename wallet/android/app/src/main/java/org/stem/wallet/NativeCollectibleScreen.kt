@@ -204,18 +204,6 @@ internal fun NativeCollectibleScreen(model: WalletModel, modifier: Modifier, ini
             else ReviewRow(stringResource(R.string.collectible_held_here),
                 stringResource(if (chosen.held) R.string.collectible_yes else R.string.collectible_no))
             if (availability != null) AssetSendAvailabilityLine(availability, enabled = !model.busy)
-            ReviewRow(stringResource(R.string.collectible_content_editing), stringResource(when {
-                chosen.retired || !chosen.editable -> R.string.collectible_read_only
-                chosen.controls -> R.string.collectible_this_account
-                else -> R.string.collectible_creator_controls
-            }))
-            ReviewRow(stringResource(R.string.collectible_revision), localizedDecimal(chosen.revision, walletLocale()))
-            val explorers = model.explorers()
-            DetailsDisclosure(stringResource(R.string.collectible_metadata), shortAssetId(chosen.id)) {
-                CollectibleMetadata(chosen, includeDescription = false, explorers = explorers, browseMetadata = true)
-                ExplorerAction(explorers.asset(RecipientChain.STEM, chosen.id))
-            }
-            key(chosen.id) { AssetCoverControls(model, ShowcaseKind.NATIVE_COLLECTIBLE, chosen.id, cover) }
             Secondary(stringResource(R.string.collectible_activity), !model.busy, R.drawable.stemkey_ic_list_bullets) {
                 model.resetAssetActivity()
                 activity = true
@@ -227,17 +215,31 @@ internal fun NativeCollectibleScreen(model: WalletModel, modifier: Modifier, ini
             }, enabled = !model.busy, icon = R.drawable.stemkey_ic_clock) {
                 Text(stringResource(R.string.collectible_content_history))
             }
-            WalletTextButton(onClick = { model.toggleAssetPin(ShowcaseKind.NATIVE_COLLECTIBLE, chosen.id) }, enabled = !model.busy,
-                icon = if (chosen.id in pins) R.drawable.stemkey_ic_push_pin_slash else R.drawable.stemkey_ic_push_pin) {
-                Text(stringResource(if (chosen.id in pins) R.string.collectible_unpin else R.string.collectible_pin))
-            }
-            if (chosen.held && chosen.controls) {
-                val canBurn = canManage && availability?.canSend == true
-                WalletTextButton(onClick = { edit(CollectibleOperation.BURN) }, enabled = canBurn) {
-                    Text(stringResource(R.string.collectible_burn),
-                        color = if (canBurn) MaterialTheme.colorScheme.error else LocalContentColor.current)
+            DetailsDisclosure(stringResource(R.string.collectible_manage)) {
+                WalletTextButton(onClick = { model.toggleAssetPin(ShowcaseKind.NATIVE_COLLECTIBLE, chosen.id) }, enabled = !model.busy,
+                    icon = if (chosen.id in pins) R.drawable.stemkey_ic_push_pin_slash else R.drawable.stemkey_ic_push_pin) {
+                    Text(stringResource(if (chosen.id in pins) R.string.collectible_unpin else R.string.collectible_pin))
+                }
+                if (chosen.held && chosen.controls) {
+                    val canBurn = canManage && availability?.canSend == true
+                    WalletTextButton(onClick = { edit(CollectibleOperation.BURN) }, enabled = canBurn) {
+                        Text(stringResource(R.string.collectible_burn),
+                            color = if (canBurn) MaterialTheme.colorScheme.error else LocalContentColor.current)
+                    }
                 }
             }
+            val explorers = model.explorers()
+            DetailsDisclosure(stringResource(R.string.collectible_metadata), shortAssetId(chosen.id)) {
+                ReviewRow(stringResource(R.string.collectible_content_editing), stringResource(when {
+                    chosen.retired || !chosen.editable -> R.string.collectible_read_only
+                    chosen.controls -> R.string.collectible_this_account
+                    else -> R.string.collectible_creator_controls
+                }))
+                ReviewRow(stringResource(R.string.collectible_revision), localizedDecimal(chosen.revision, walletLocale()))
+                CollectibleMetadata(chosen, includeDescription = false, explorers = explorers, browseMetadata = true)
+                ExplorerAction(explorers.asset(RecipientChain.STEM, chosen.id))
+            }
+            key(chosen.id) { AssetCoverControls(model, ShowcaseKind.NATIVE_COLLECTIBLE, chosen.id, cover) }
             Alert(if (inventory.failed) stringResource(R.string.collectible_load_error) else model.showcaseIssue ?: model.error)
         }
         else -> Page(modifier.testTag("wallet-native-collectibles"), scrollState = listScroll, footer = {

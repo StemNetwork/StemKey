@@ -532,6 +532,7 @@ class WalletNativePaymentAssetsTest {
                 click("Paper Study", scroll = true)
                 awaitText("Currently unavailable to send")
                 compose.onNodeWithText("Send collectible").assertIsNotEnabled()
+                click("Manage collectible", scroll = true)
                 compose.onNodeWithText("Burn collectible").assertIsNotEnabled()
                 compose.onNodeWithText("Edit artwork content").assertIsEnabled()
                 capture("availability-collectible-dark-en")
@@ -797,6 +798,7 @@ class WalletNativePaymentAssetsTest {
         val profile = nativeFixtureProfile("stemNativePaymentAssetFixture")
         withWallet(profile) { model, _, account ->
             val wrapped = compose.runOnUiThread { model.tokens.first() }
+            click("Asset tools", scroll = true)
             click("Bridge", scroll = true)
             val capacity = compose.onNode(hasText("CKB capacity") and hasClickAction()).assertIsDisplayed()
             assertEquals("Choose bridge asset", capacity.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
@@ -2685,6 +2687,7 @@ class WalletNativePaymentAssetsTest {
         }
         tag(collectibleTag, scroll = true)
         awaitTag("wallet-native-collectible-detail")
+        click("Manage collectible", scroll = true)
         click("Pin collectible", scroll = true)
         await { compose.runOnUiThread { collectibleId in model.pinnedAssets(ShowcaseKind.NATIVE_COLLECTIBLE) } }
         compose.navigateUp("Assets", scroll = true)

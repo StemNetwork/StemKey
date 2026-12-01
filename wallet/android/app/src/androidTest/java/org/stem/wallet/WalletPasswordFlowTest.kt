@@ -190,7 +190,7 @@ class WalletPasswordFlowTest {
             compose.runOnUiThread { language.value = "en" }
             compose.onNodeWithTag("wallet-tab-settings").performSemanticsAction(SemanticsActions.OnClick)
             click("Change password", scroll = true)
-            compose.navigateUp("Settings")
+            compose.navigateUp("More")
             expect { manager.cancels == 1 }
             click("Change password", scroll = true)
             val current = "Current password"

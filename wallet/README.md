@@ -299,7 +299,24 @@ The exported profile uses `stem.https_rpc`. A profile with `stem.host` and
 python3 wallet/stem_gateway.py --android --port 8043 --node-port 8041
 ```
 
-Open **Settings → Network → Import network profile** or paste the JSON on
+An Android profile can include a CKB light client with
+`--ckb-light-config /path/to/ckb-light.json`. The JSON contains `spec`
+(the HTTPS chain specification), `sha256` (its digest as 64 lowercase hex
+digits), `peer` (the CKB peer ID), and `tunnel` (its WSS endpoint).
+Expose a WebSocket tunnel to the CKB P2P port and enable the CKB node's light
+client and block filter protocols. StemKey verifies headers and matching
+blocks on the phone and serves balances and activity from its local index.
+Operations such as resolving untracked Cells can still use the CKB RPC URL.
+
+For Stem's native assets, export both the executable and its live OutPoint
+with `--capped-token`, `--capped-token-dep`, `--collectible` and
+`--collectible-dep`. Add `--intent-lock` and `--intent-lock-dep` to enable
+atomic swaps between capped tokens. In Android, open **Assets → Swap tokens**.
+Post an offer, wait for confirmation, and share its signed code. The other
+account pastes the code to review and settle. Cancel any still-live offer from
+**My offers**.
+
+Open **More → Network → Import network profile** or paste the JSON on
 the Network page. The app checks both genesis identities before saving. A
 bridged profile also pins the vault Type, burn code
 and checkpoint Type to one CKB genesis and one Stem genesis committee. Use an
@@ -311,13 +328,13 @@ After upgrading a replica or restoring a state snapshot, use a CKB checkpoint
 at or after that Stem height to fetch proofs automatically.
 
 To change servers for the same deployment, edit the CKB RPC URL or the Stem
-endpoint in **Settings → Network**. **Check and save** checks the
+endpoint in **More → Network**. **Check and save** checks the
 CKB genesis and Indexer and the Stem network against the imported profile.
 Both nodes must pass before the wallet stores the new endpoints. **Check
 connection** tests the current endpoints without writing to the profile.
 The same accounts, drafts and receipts remain available after a change.
 
-Open **Settings → Network → Block explorers** to configure the explorer for
+Open **More → Network → Block explorers** to configure the explorer for
 each connected chain. CKB mainnet and testnet use the official explorer when
 the profile pins the matching genesis. Leave a URL blank to hide that chain's
 explorer links. The choice is stored on this device for that genesis and can

@@ -58,7 +58,8 @@
     <string name="governance_proposal_details">提案詳情</string>
     <string name="governance_weight_in">投票權重（%1$s）</string>
     <string name="governance_proposal_rules">本提案規則</string>
-    <string name="asset_management">管理</string>
+    <string name="asset_management">資產工具</string>
+    <string name="collectible_manage">管理藏品</string>
     <string name="choose_send_chain">選擇轉帳網路</string>
     <string name="choose_receive_chain">選擇收款網路</string>
     <string name="spaces">共享空間</string>
@@ -69,7 +70,8 @@
     <string name="back_to_destination">返回%1$s</string>
     <string name="back_link">返回</string>
     <string name="back_assets">資產</string>
-    <string name="back_settings">設定</string>
+    <string name="back_settings">更多</string>
+    <string name="wallet_more">更多</string>
     <string name="back_unlock">解鎖</string>
     <string name="back_receive">收款</string>
     <string name="back_restore_wallet">還原錢包</string>
@@ -1473,4 +1475,26 @@
     <string name="intercell_receiver">接收方</string>
     <string name="intercell_verified_absence">已證實不存在</string>
     <string name="intercell_missing_id">未找到該訊息 ID</string>
+    <string name="token_swap">代幣兌換</string>
+    <string name="swap_take_offer">接受報價</string>
+    <string name="swap_post_offer">發布報價</string>
+    <string name="swap_your_offers">我的報價</string>
+    <string name="swap_offer_code">報價碼</string>
+    <string name="swap_review">核對兌換</string>
+    <string name="swap_review_offer">核對報價</string>
+    <string name="swap_give">你付出</string>
+    <string name="swap_get">你收到</string>
+    <string name="swap_give_amount">付出數量</string>
+    <string name="swap_get_amount">收到數量</string>
+    <string name="swap_need_tokens">先持有一種 Stem 限量代幣，再發佈報價。</string>
+    <string name="swap_find_token">依地址查找代幣</string>
+    <string name="swap_address_no_tokens">此地址沒有限量代幣。</string>
+    <string name="swap_no_offers">目前沒有報價。</string>
+    <string name="swap_closed_offer">已成交或取消</string>
+    <string name="swap_pending_offer">等待確認</string>
+    <string name="swap_code_copied">已複製報價碼</string>
+    <string name="swap_copy_offer">複製報價碼</string>
+    <string name="swap_cancel_offer">取消報價</string>
+    <string name="swap_expiry_height">到期區塊</string>
+    <string name="ckb_light_sync_progress">正在同步 CKB 歷史 · %1$s / %2$s 區塊</string>
 </resources>

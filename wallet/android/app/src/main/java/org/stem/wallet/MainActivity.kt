@@ -196,7 +196,7 @@ private enum class View { ASSETS, BRIDGE, ACTIVITY, PENDING_ACTIVITY, SETTINGS, 
     SEND_WALLET_TRANSFER, SEND_PROPOSAL_TRANSFER, RECEIVE_PROPOSAL_TRANSFER, SEND_CONTRACT_TRANSFER, RECEIVE_CONTRACT_TRANSFER,
     BIOMETRIC, PASSKEY, BACKUP_PASSKEY_EXPORT, BACKUP_RESTORE, BACKUP_RESTORE_FILE, BACKUP_RESTORE_PHRASE,
     BACKUP_RESTORE_GOOGLE, BACKUP_RESTORE_DEVICE, RECOVERY_PHRASE,
-    BACKUP_GOOGLE_EXPORT, BACKUP_GOOGLE_CHECK, MESSAGE_PROOFS, CAPPED_TOKENS, NATIVE_COLLECTIBLES, ASSET_CREATE }
+    BACKUP_GOOGLE_EXPORT, BACKUP_GOOGLE_CHECK, MESSAGE_PROOFS, CAPPED_TOKENS, NATIVE_COLLECTIBLES, ASSET_CREATE, TOKEN_SWAP }
 
 private fun View.entranceKey() = when (this) {
     View.RECEIVE, View.BRIDGE, View.FUNDING_CELLS, View.WALLETS, View.PEER_DEVICES, View.PAYMENT_DRAFTS,
@@ -302,6 +302,7 @@ private fun WalletSession(model: WalletModel) {
     var cappedFlowRevision by rememberSaveable(profileKey) { mutableIntStateOf(0) }
     var collectibleFlowRevision by rememberSaveable(profileKey) { mutableIntStateOf(0) }
     var assetOperationReceipt by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
+    var postedSwap by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
     var recentCreationReceipt by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
     fun openAssetCreation(kind: AssetCreationKind) {
         assetCreationScope = profileKey ?: return
@@ -463,6 +464,10 @@ private fun WalletSession(model: WalletModel) {
                 route = View.MARKETS
             }
             View.FUNDING_CELLS -> assetState.removeState("funding-cells")
+            View.TOKEN_SWAP -> if (current?.action?.tokenSwap == true && current.rejected == null) {
+                assetCache.capped.refreshAfterWrite()
+                if (current.action == Action.STEM_TOKEN_OFFER) postedSwap = current.id
+            }
             View.ASSET_CREATE -> if (current != null && current.id == assetOperationReceipt) {
                 assetOperationReceipt = null
                 val kind = AssetCreationKind.entries.firstOrNull { it.action == current.action }
@@ -491,7 +496,7 @@ private fun WalletSession(model: WalletModel) {
                     assetCache.collectibles.refreshAfterWrite()
                 }
                 assetOperationReceipt = null
-                if (!supplyWrite) assetTaskOpen = false
+                if (!supplyWrite || current.rejected == null) assetTaskOpen = false
             }
             else -> Unit
         }
@@ -728,7 +733,7 @@ private fun WalletSession(model: WalletModel) {
         if (!model.unlocked || (route == View.SEND && model.selectedReceipt != null)) clearDraft()
     }
     BackHandler(enabled = model.unlocked && model.watchSession == null && messageLink == null &&
-        (!topLevel || route == View.BRIDGE || route == View.ACTIVITY_DETAIL || expandedAsset != null || current != null || model.plan != null) &&
+        (!topLevel || route in setOf(View.BRIDGE, View.SPACES, View.APPS, View.ACTIVITY_DETAIL) || expandedAsset != null || current != null || model.plan != null) &&
         route != View.MESSAGE_PROOFS &&
         (route !in setOf(View.CAPPED_TOKENS, View.NATIVE_COLLECTIBLES) || current != null || model.plan != null) && !model.busy) {
         when {
@@ -738,8 +743,9 @@ private fun WalletSession(model: WalletModel) {
             route == View.SEND -> backFromForm()
             route == View.ASSET_CREATE -> closeAssetCreation()
             route == View.SPORES -> route = if (sporesBack == View.BRIDGE) View.BRIDGE else View.ASSETS
+            route in setOf(View.SPACES, View.APPS) -> route = View.SETTINGS
             route == View.INTERCELL -> route = View.BRIDGE
-            route == View.BRIDGE || route == View.PAYMENT_DRAFTS -> route = View.ASSETS
+            route in setOf(View.BRIDGE, View.PAYMENT_DRAFTS, View.TOKEN_SWAP) -> route = View.ASSETS
             route == View.APP_REQUEST -> closeAppRequest()
             route == View.APP_SAVED_RESULT -> closeAppResult()
             route == View.CONTRACT_DETAIL -> closeExternalContract()
@@ -822,12 +828,12 @@ private fun WalletSession(model: WalletModel) {
             val tab = when {
                 expandedAsset != null || route == View.BRIDGE || pendingActivity -> View.ASSETS
                 route == View.ACTIVITY_DETAIL -> View.ACTIVITY
+                route == View.SPACES || route == View.APPS -> View.SETTINGS
                 else -> route
             }
             val tabs = if (messageLink == null && (topLevel || pendingActivity) && (current == null || twoPaneActivity) && model.plan == null) {
-                listOf(View.ASSETS to stringResource(R.string.assets), View.SPACES to stringResource(R.string.spaces),
-                    View.ACTIVITY to stringResource(R.string.activity), View.APPS to stringResource(R.string.apps),
-                    View.SETTINGS to stringResource(R.string.settings))
+                listOf(View.ASSETS to stringResource(R.string.assets), View.ACTIVITY to stringResource(R.string.activity),
+                    View.SETTINGS to stringResource(R.string.wallet_more))
             } else emptyList()
             fun selectTab(destination: View) {
                 if (twoPaneActivity && model.busy) return
@@ -840,7 +846,7 @@ private fun WalletSession(model: WalletModel) {
                 }
                 route = destination
             }
-            val peerRequestCount = if (tabs.isNotEmpty() && tab != View.SPACES) model.pendingPeerApprovals.size else 0
+            val peerRequestCount = if (tabs.isNotEmpty() && route != View.SPACES) model.pendingPeerApprovals.size else 0
             WalletNavigationLayout(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), wide, tab, tabs,
                 ::selectTab, peerRequestCount = peerRequestCount) {
                 fun openNetworkSettings() {
@@ -899,7 +905,7 @@ private fun WalletSession(model: WalletModel) {
                                     if (id != null && id != initialCollectibleId) assetState.removeState("collectible-detail")
                                     initialCollectibleId = id
                                     openAsset(View.NATIVE_COLLECTIBLES, selected = id != null)
-                                }, create = ::openAssetCreation, createdKind = createdAssetKind, consumeCreated = { createdAssetKind = null },
+                                }, create = ::openAssetCreation, swap = { route = View.TOKEN_SWAP }, createdKind = createdAssetKind, consumeCreated = { createdAssetKind = null },
                                     recentCreationReceipt = recentCreationReceipt, consumeCreationReceipt = { recentCreationReceipt = null },
                                     openCkbTypeActivity = { openAssetActivity(View.ASSETS, it.id, it.ckbType) },
                                     sendCkbToken = { openAssetPayment(RecipientChain.CKB, PaymentAssetKind.TOKEN, it, View.ASSETS) },
@@ -1149,6 +1155,12 @@ private fun WalletSession(model: WalletModel) {
                         }
                         route == View.ASSET_CREATE -> AssetCreationScreen(model, width, assetCreationKind, assetCreationDrafts,
                             select = { assetCreationKind = it }, back = { closeAssetCreation() })
+                        route == View.TOKEN_SWAP -> assetState.SaveableStateProvider("token-swap") {
+                            TokenSwapScreen(model, width, postedSwap, { postedSwap = null }) {
+                                model.dismissError()
+                                route = View.ASSETS
+                            }
+                        }
                         route in setOf(View.ASSETS, View.TOKEN_DETAIL, View.TOKEN_RECEIVE, View.CAPPED_TOKENS,
                             View.NATIVE_COLLECTIBLES, View.SPORES) -> key(profileKey) {
                             val detailKey = assetSelection ?: route.takeUnless { it == View.ASSETS }
@@ -1159,7 +1171,7 @@ private fun WalletSession(model: WalletModel) {
                         }) { route = View.ASSETS }
                         route == View.APPS -> AppsHome(model, width, open = ::openWebsite, requests = { openAppInbox() },
                             connections = ::openAppConnections, contracts = { route = View.CONTRACT_REQUESTS },
-                            review = ::openAppRequest, setup = ::openNetworkSettings)
+                            review = ::openAppRequest, setup = ::openNetworkSettings, back = { route = View.SETTINGS })
                         route == View.CONTRACT_REQUESTS -> ExternalContractRequests(model, width, back = {
                             model.dismissError()
                             route = View.APPS
@@ -1232,7 +1244,7 @@ private fun WalletSession(model: WalletModel) {
                                 model.dismissError()
                                 governanceId = it.id
                                 route = View.GOVERNANCE_HOME
-                            })
+                            }, back = { route = View.SETTINGS })
                         route == View.APPROVAL_INBOX -> ApprovalInbox(model, proposalClock, width, back = {
                             model.dismissError()
                             route = View.SPACES
@@ -1336,7 +1348,7 @@ private fun WalletSession(model: WalletModel) {
                                 route = View.SPORES
                             }, back = { route = View.ASSETS })
                         route == View.SETTINGS -> settingsState.SaveableStateProvider("settings") {
-                            Settings(model, width, password = {
+                            Settings(model, width, spaces = { route = View.SPACES }, apps = { route = View.APPS }, password = {
                                 model.resetPasswordChange()
                                 route = View.PASSWORD
                             }, backups = { backupsFrom = View.SETTINGS; route = View.BACKUPS }, devices = ::openPeerDevices, biometric = {
@@ -1561,7 +1573,7 @@ private fun WalletNavigationLayout(modifier: Modifier, wide: Boolean, route: Vie
                 for ((tab, label) in tabs) NavigationRailItem(
                     selected = route == tab, onClick = { select(tab) },
                     modifier = Modifier.fillMaxWidth().testTag("wallet-tab-${tab.name.lowercase()}").semantics {
-                        if (tab == View.SPACES && peerRequestDescription != null) stateDescription = peerRequestDescription
+                        if (tab == View.SETTINGS && peerRequestDescription != null) stateDescription = peerRequestDescription
                     },
                     icon = { WalletTabIcon(tab, route == tab, peerRequestCount, formattedCount) },
                     label = { Text(label, Modifier.padding(horizontal = 4.dp), textAlign = TextAlign.Center, maxLines = 2,
@@ -1589,7 +1601,7 @@ private fun WalletTabs(route: View, tabs: List<Pair<View, String>>, select: (Vie
         for ((tab, label) in tabs) NavigationBarItem(
             selected = route == tab, onClick = { select(tab) },
             modifier = Modifier.testTag("wallet-tab-${tab.name.lowercase()}").semantics {
-                if (tab == View.SPACES && peerRequestDescription != null) stateDescription = peerRequestDescription
+                if (tab == View.SETTINGS && peerRequestDescription != null) stateDescription = peerRequestDescription
             },
             icon = { WalletTabIcon(tab, route == tab, peerRequestCount, formattedCount) },
             label = { Text(label, maxLines = 1, color = if (route == tab) colors.primary else colors.onSurfaceVariant) },
@@ -1603,9 +1615,7 @@ private fun WalletTabs(route: View, tabs: List<Pair<View, String>>, select: (Vie
 private fun WalletTabIcon(tab: View, selected: Boolean, peerRequestCount: Int, count: String) {
     val icon = when (tab) {
         View.ASSETS -> R.drawable.stemkey_ic_wallet
-        View.SPACES -> R.drawable.stemkey_ic_users_three
         View.ACTIVITY -> R.drawable.stemkey_ic_list_bullets
-        View.APPS -> R.drawable.stemkey_ic_squares_four
         else -> R.drawable.stemkey_ic_gear_six
     }
     val scheme = MaterialTheme.colorScheme
@@ -1619,7 +1629,7 @@ private fun WalletTabIcon(tab: View, selected: Boolean, peerRequestCount: Int, c
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
         }
     }) {
-        if (tab != View.SPACES || peerRequestCount == 0) WalletGlyph(icon, 24.dp, color = ink)
+        if (tab != View.SETTINGS || peerRequestCount == 0) WalletGlyph(icon, 24.dp, color = ink)
         else BadgedBox(badge = {
             Badge(Modifier.clearAndSetSemantics {}, containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary) {
@@ -2276,7 +2286,7 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
         }
         if (overview) {
             RecoveryReminder(model, backups)
-            PreferenceSection(stringResource(R.string.asset_management)) {
+            DetailsDisclosure(stringResource(R.string.asset_management)) {
                 PreferenceRow(stringResource(R.string.bridge), icon = R.drawable.stemkey_ic_arrows_left_right, enabled = !model.busy, action = bridge)
                 if (model.account != null) PreferenceRow(stringResource(R.string.manage_cells), icon = R.drawable.stemkey_ic_cube, enabled = !model.busy) { manageCells(null) }
                 if (model.profile?.optJSONObject("staking") != null) PreferenceRow(stringResource(R.string.ckb_staking), icon = R.drawable.stemkey_ic_coins, action = stake)
@@ -3967,10 +3977,16 @@ private fun NetworkFeeEditor(display: String, enabled: Boolean, forceEditing: Bo
 internal fun DetailsDisclosure(label: String, subtitle: String? = null, pinned: Boolean = false,
     content: @Composable ColumnScope.() -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    DetailsDisclosure(label, subtitle, pinned, expanded, { expanded = it }, content)
+}
+
+@Composable
+internal fun DetailsDisclosure(label: String, subtitle: String? = null, pinned: Boolean = false,
+    expanded: Boolean, onExpandedChange: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val state = stringResource(if (expanded) R.string.details_expanded else R.string.details_collapsed)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape)
-            .clickable(role = Role.Button) { expanded = !expanded }
+            .clickable(role = Role.Button) { onExpandedChange(!expanded) }
             .semantics { stateDescription = state },
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -4070,6 +4086,12 @@ private fun Review(model: WalletModel, plan: Plan, modifier: Modifier, appOrigin
             DetailsDisclosure(stringResource(R.string.transaction_details)) {
                 ReviewRow(stringResource(R.string.wallet_address), plan.recipient, identifier = true)
             }
+            Alert(model.error)
+            return@Page
+        }
+        plan.review.optJSONObject("swap")?.let { swap ->
+            SwapSummary(swap)
+            ReviewRow(stringResource(R.string.network_fee), ckbAmount(plan.review.getString("fee")))
             Alert(model.error)
             return@Page
         }
@@ -4797,6 +4819,7 @@ internal fun ReceiptDetails(
                 MarketTerms(venue, terms, showVenue = false)
             }
         }
+        item.swap?.let { SwapSummary(JSONObject(it)) }
         if (item.action == Action.SPORE_DEPOSIT || item.action == Action.INTERCELL_CKB || item.action == Action.INTERCELL_CKB_RECEIVE) {
             ReviewRow("CKB mailbox OutPoint", "${item.id}:0")
         }
@@ -5117,9 +5140,18 @@ private fun Receipt.receiptSteps() = buildList {
 @Composable
 private fun Settings(model: WalletModel, modifier: Modifier, password: () -> Unit, backups: () -> Unit, devices: () -> Unit,
     biometric: () -> Unit, passkey: () -> Unit, messages: () -> Unit, wallets: () -> Unit, accounts: () -> Unit, network: () -> Unit,
-    connections: () -> Unit) {
+    connections: () -> Unit, spaces: () -> Unit, apps: () -> Unit) {
     Page(modifier.testTag("settings-page")) {
-        Heading(stringResource(R.string.settings))
+        Heading(stringResource(R.string.wallet_more))
+        Column(Modifier.fillMaxWidth()) {
+            val requests = model.pendingPeerApprovals.size
+            val count = NumberFormat.getIntegerInstance(walletLocale()).format(requests)
+            PreferenceRow(stringResource(R.string.spaces),
+                value = if (requests > 0) pluralStringResource(R.plurals.peer_pending_requests, requests, count) else null,
+                enabled = !model.busy, tag = "wallet-open-spaces", icon = R.drawable.stemkey_ic_users_three, action = spaces)
+            PreferenceRow(stringResource(R.string.apps), enabled = !model.busy,
+                tag = "wallet-open-apps", icon = R.drawable.stemkey_ic_squares_four, action = apps)
+        }
         PreferenceSection(stringResource(R.string.wallet_section)) {
             PreferenceRow(stringResource(R.string.wallets), model.walletLibrary.current?.displayName(), !model.busy, icon = R.drawable.stemkey_ic_wallet, action = wallets)
             PreferenceRow(stringResource(R.string.accounts), model.accounts.selected.displayName(), !model.busy,

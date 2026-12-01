@@ -116,7 +116,7 @@ class WalletAccountManagementTest {
             awaitPickerClosed()
             awaitText(publicKey(0))
             compose.runOnUiThread { language.value = "en" }
-            click("Settings", scroll = true)
+            click("More", scroll = true)
             compose.onNodeWithTag("settings-connections").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             compose.onNodeWithText(site.origin).assertIsDisplayed()
             compose.onNodeWithText("Personal account · Studio").assertIsDisplayed()
@@ -130,7 +130,7 @@ class WalletAccountManagementTest {
             click("Disconnect")
             expect { !model.busy && model.appGrants.isEmpty() }
             assertEquals(emptyList<AppGrant>(), disk.apps().grants)
-            click("Settings")
+            click("More")
             compose.onNodeWithTag("settings-accounts").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             click("Account details")
             awaitText(publicKey(0))

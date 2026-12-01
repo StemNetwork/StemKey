@@ -67,18 +67,18 @@ internal fun WalletModel.hasTreasuryAssets(chain: RecipientChain) = when (chain)
 @Composable
 internal fun SpacesHome(model: WalletModel, clock: SpaceProposalClock, modifier: Modifier, create: () -> Unit, intake: () -> Unit,
     open: (SharedSpace) -> Unit, proposal: (SpaceProposal) -> Unit, setup: () -> Unit, devices: () -> Unit,
-    approvals: () -> Unit, receiveDevice: () -> Unit, joinGovernance: () -> Unit, openGovernance: (GovernanceCommunity) -> Unit) {
+    approvals: () -> Unit, receiveDevice: () -> Unit, joinGovernance: () -> Unit, openGovernance: (GovernanceCommunity) -> Unit, back: () -> Unit) {
     val connected = model.profile != null && model.account != null
     val work = if (connected) model.proposalWork(clock).filter(SpaceProposalWork::member) else emptyList()
     val first = work.firstOrNull()
     Page(modifier, footer = if (connected && first == null) ({
         Primary(stringResource(R.string.create_space), !model.busy, R.drawable.stemkey_ic_plus, create)
     }) else null) {
-        Heading(stringResource(R.string.spaces), when {
+        PageHeading(stringResource(R.string.spaces), when {
             model.governanceAvailable -> stringResource(R.string.vaults_councils_governance)
             model.stemVaultAvailable -> stringResource(R.string.shared_vaults_time_locks)
             else -> stringResource(R.string.ckb_vaults_time_locks)
-        })
+        }, backLabel = stringResource(R.string.wallet_more), back = back)
         Alert(model.error)
         first?.let { SpacePrimaryWork(model, it, showSpace = true) { proposal(it.proposal) } }
         val count = work.count(SpaceProposalWork::needsAttention) + model.pendingPeerApprovals.size

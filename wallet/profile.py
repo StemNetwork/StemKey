@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 from urllib.parse import urlsplit
@@ -30,6 +31,8 @@ def main():
     parser.add_argument("--genesis", type=Path, required=True, help="STEM genesis JSON")
     parser.add_argument("--name", required=True)
     parser.add_argument("--ckb-rpc", required=True)
+    parser.add_argument("--ckb-light-config", type=Path,
+                        help="JSON with the CKB chain spec URL, SHA-256 digest, peer ID and WSS tunnel")
     parser.add_argument("--ckb-genesis", help="required for an unbridged deployment")
     parser.add_argument("--ckb-hrp", choices=("ckb", "ckt"), required=True)
     parser.add_argument("--ckb-secp-dep", type=parse_point, required=True)
@@ -57,6 +60,8 @@ def main():
                         help="JSON with the deployed Lineage programs, market Heads, and wallet AMM positions")
     parser.add_argument("--capped-token", type=Path, help="deployed stem-capped-token ELF")
     parser.add_argument("--capped-token-dep", type=parse_point, help="Live STEM OutPoint publishing the capped-token ELF")
+    parser.add_argument("--intent-lock", type=Path, help="deployed stem-intent-lock ELF for capped-token swaps")
+    parser.add_argument("--intent-lock-dep", type=parse_point, help="Live STEM OutPoint publishing the Intent Lock ELF")
     parser.add_argument("--collectible", type=Path, help="deployed stem-collectible ELF")
     parser.add_argument("--collectible-dep", type=parse_point, help="Live STEM OutPoint publishing the collectible ELF")
     parser.add_argument("--shared-vault-lock", type=Path, help="deployed stem-shared-vault ELF")
@@ -66,6 +71,8 @@ def main():
     args = parser.parse_args()
     if bool(args.capped_token) != bool(args.capped_token_dep):
         parser.error("capped tokens require both --capped-token and --capped-token-dep")
+    if bool(args.intent_lock) != bool(args.intent_lock_dep) or (args.intent_lock and not args.capped_token):
+        parser.error("token swaps require --intent-lock, --intent-lock-dep and a capped-token deployment")
     if bool(args.collectible) != bool(args.collectible_dep):
         parser.error("collectibles require both --collectible and --collectible-dep")
     if bool(args.shared_vault_lock) != bool(args.shared_vault_lock_dep):
@@ -123,6 +130,26 @@ def main():
             "lock_dep": args.stem_lock_dep,
         },
     }
+    if args.ckb_light_config:
+        try:
+            light = json.loads(args.ckb_light_config.read_text())
+            if not isinstance(light, dict) or light.keys() != {"spec", "sha256", "peer", "tunnel"}:
+                raise ValueError("expected spec, sha256, peer and tunnel")
+            for field, scheme in (("spec", "https"), ("tunnel", "wss")):
+                value = light[field]
+                url = urlsplit(value)
+                if (not value.startswith(scheme + "://") or len(value) > 1024 or not url.hostname
+                        or url.username is not None or url.password is not None or url.fragment
+                        or (url.port is not None and url.port == 0)):
+                    raise ValueError(f"{field} must use {scheme}")
+            if not re.fullmatch("[a-f0-9]{64}", light["sha256"]):
+                raise ValueError("sha256 must contain 64 lowercase hex digits")
+            if not re.fullmatch("[1-9A-HJ-NP-Za-km-z]{46,64}", light["peer"]):
+                raise ValueError("peer must be a Base58 CKB peer ID")
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            parser.error(f"invalid CKB light configuration: {exc}")
+        profile["ckb"]["light_client"] = light
+
     if args.stem_rpc:
         capacity = config.get("capacity", {})
         profile["stem"].update(rpc=args.stem_rpc, bond_per_byte=capacity.get("bond_per_byte", 100_000_000),
@@ -131,6 +158,7 @@ def main():
         profile["stem"]["header_dep_age"] = config["limits"]["header_dep_age"]
 
     for name, program, dep in (("capped_token", args.capped_token, args.capped_token_dep),
+                               ("intent_lock", args.intent_lock, args.intent_lock_dep),
                                ("collectible", args.collectible, args.collectible_dep),
                                ("shared_vault", args.shared_vault_lock, args.shared_vault_lock_dep),
                                ("governance", args.governance, args.governance_dep)):

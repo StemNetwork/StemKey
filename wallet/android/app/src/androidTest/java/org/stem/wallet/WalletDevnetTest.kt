@@ -1244,7 +1244,7 @@ class WalletDevnetTest {
         val originalLanguage = AppCompatDelegate.getApplicationLocales()
         try {
             compose.runOnUiThread { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("zh-Hans")) }
-            compose.waitUntil(10_000) { compose.onAllNodes(hasText("应用") and hasTestTag("wallet-tab-apps")).fetchSemanticsNodes().size == 1 }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("更多") and hasTestTag("wallet-tab-settings")).fetchSemanticsNodes().size == 1 }
             tab("apps")
             click("合约请求", scroll = true)
             click("接收合约", scroll = true)
@@ -4181,9 +4181,32 @@ class WalletDevnetTest {
         await("CKB and Stem balances loaded") {
             it.ckbBalance != null && it.stemBalance != null && it.ckbStatus == null && it.stemStatus == null
         }
+        tab("activity")
         val rows = kotlinx.coroutines.runBlocking {
             model.loadActivity(ActivityChain.CKB, false, null)
         }.rows()
+        if (profile.getJSONObject("ckb").has("light_client")) {
+            compose.onNodeWithTag("activity-search-toggle").performClick()
+            compose.onNodeWithTag("activity-filter-ckb").performClick()
+            compose.onNodeWithTag("activity-search-toggle").performClick()
+            val tags = rows.map { "chain-CKB-${it.effect.id}" }.toSet()
+            val verifiedRow = SemanticsMatcher("verified CKB activity row") {
+                it.config.getOrElse(SemanticsProperties.TestTag) { "" } in tags
+            }
+            compose.waitUntil(conditionDescription = "verified CKB timeline rows", timeoutMillis = 30_000) {
+                compose.onAllNodes(verifiedRow).fetchSemanticsNodes().isNotEmpty()
+            }
+            if (arguments.getString("stemCaptureHosted") == "1") {
+                compose.runOnUiThread { compose.activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+                compose.waitForIdle()
+                android.os.SystemClock.sleep(200)
+                val device = InstrumentationRegistry.getInstrumentation()
+                val image = device.uiAutomation.takeScreenshot()
+                java.io.File(device.targetContext.cacheDir, "stemkey-activity.png").outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
         val interrupted = arguments.getString("stemCkbUnknownHistoryTx")
         if (interrupted == null) {
             assertTrue(rows.any { it.effect.change != null })
@@ -5564,6 +5587,7 @@ class WalletDevnetTest {
         val clob = compose.runOnUiThread { model.markets.single { !it.amm } }
         val feeLock = compose.runOnUiThread { checkNotNull(model.marketFeeLockHash) }
         tab("assets")
+        click("Asset tools", scroll = true)
         click("Stem markets", scroll = true)
         marketSnapshot(amm, "seeded AMM") {
             it.canTrade && it.inventory == listOf("20000", "20000") && it.pool == listOf("1000000", "1000000")
@@ -6233,7 +6257,7 @@ class WalletDevnetTest {
         fill("Network profile", profile.toString())
         click("Verify and save profile", scroll = true)
         await("network identity checks") { !it.busy && it.account != null && it.profile?.toString() == profile.toString() }
-        compose.navigateUp("Settings")
+        compose.navigateUp("More")
     }
 
     private fun rejectForeignAddress(chain: RecipientChain, address: String) {
@@ -6294,7 +6318,11 @@ class WalletDevnetTest {
     private fun tab(name: String) {
         if (name == "bridge") {
             compose.onNodeWithTag("wallet-tab-assets").performClick()
+            click("Asset tools", scroll = true)
             click("Bridge", scroll = true)
+        } else if (name == "spaces" || name == "apps") {
+            compose.onNodeWithTag("wallet-tab-settings").performClick()
+            compose.onNodeWithTag("wallet-open-$name").performScrollTo().performClick()
         } else compose.onNodeWithTag("wallet-tab-$name").performClick()
     }
 

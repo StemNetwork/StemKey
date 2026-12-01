@@ -110,7 +110,8 @@ class WalletSharedSpacePresentationTest {
             compose.onNodeWithTag("wallet-field:Password").performTextReplacement(password)
             click("Unlock")
             compose.waitUntil(15_000) { compose.runOnUiThread { model.unlocked && !model.busy } }
-            compose.onNodeWithTag("wallet-tab-spaces").performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithTag("wallet-tab-settings").performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithTag("wallet-open-spaces").performSemanticsAction(SemanticsActions.OnClick)
             compose.onNodeWithText(ready.title).assertIsDisplayed()
             compose.onAllNodes(hasText("Review proposal") and hasClickAction()).assertCountEquals(1)
             compose.onNodeWithTag("space-proposal-${ready.id}").assertTextContains("Review proposal")

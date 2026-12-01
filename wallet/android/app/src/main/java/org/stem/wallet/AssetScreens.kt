@@ -218,7 +218,7 @@ internal fun AssetWorkspace(selection: AssetBrowseSelection?, detailKey: Any?, c
 internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection: AssetBrowseSelection?,
     searching: Boolean, changeSearch: (Boolean) -> Unit, closeDetail: () -> Unit,
     openToken: (BridgeToken) -> Unit, openSpore: (SporeRoute) -> Unit,
-    cappedTokens: (String?) -> Unit, nativeCollectibles: (String?) -> Unit, create: (AssetCreationKind) -> Unit,
+    cappedTokens: (String?) -> Unit, nativeCollectibles: (String?) -> Unit, create: (AssetCreationKind) -> Unit, swap: () -> Unit,
     createdKind: AssetCreationKind?, consumeCreated: () -> Unit, recentCreationReceipt: String?, consumeCreationReceipt: () -> Unit,
     openCkbTypeActivity: (ActivityAsset) -> Unit, sendCkbToken: (String) -> Unit, receiveCkbToken: (String) -> Unit,
     splitHeading: @Composable (@Composable () -> Unit) -> Unit) {
@@ -424,6 +424,11 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         Alert(model.showcaseIssue ?: model.error)
         if (!cache.refreshing && (failed || cache.refreshSubject == null && cache.refreshSucceeded == false)) AssetRefreshFailure()
         if (!searching && !pinnedOnly && selection == null) {
+            if (!collectibles && model.profile?.has("intent_lock") == true && model.account != null) {
+                WalletTextButton(swap, Modifier.testTag("wallet-open-swap"), enabled = !model.busy, icon = R.drawable.stemkey_ic_arrows_left_right) {
+                    Text(stringResource(R.string.token_swap))
+                }
+            }
             if (collectibles && nativeAvailable) {
                 WalletTextButton(onClick = { nativeCollectibles(null) }, icon = R.drawable.stemkey_ic_stack, enabled = !model.busy) {
                     Text(stringResource(R.string.collectible_gallery_title))

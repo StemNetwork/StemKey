@@ -48,7 +48,7 @@ import java.time.format.FormatStyle
 
 @Composable
 internal fun AppsHome(model: WalletModel, modifier: Modifier, open: (AppSite) -> Unit, requests: () -> Unit,
-    connections: () -> Unit, contracts: () -> Unit, review: (AppRequest) -> Unit, setup: () -> Unit) {
+    connections: () -> Unit, contracts: () -> Unit, review: (AppRequest) -> Unit, setup: () -> Unit, back: () -> Unit) {
     var url by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -69,8 +69,8 @@ internal fun AppsHome(model: WalletModel, modifier: Modifier, open: (AppSite) ->
             else -> Primary(stringResource(R.string.connect_networks), !model.busy, R.drawable.stemkey_ic_tree_structure, setup)
         }
     }) {
-        Heading(stringResource(R.string.apps), if (model.governanceAvailable) stringResource(R.string.connect_community_app_hint)
-            else stringResource(R.string.connect_personal_app_hint))
+        PageHeading(stringResource(R.string.apps), if (model.governanceAvailable) stringResource(R.string.connect_community_app_hint)
+            else stringResource(R.string.connect_personal_app_hint), backLabel = stringResource(R.string.wallet_more), back = back)
         if (pending != null) {
             val grant = model.appGrant(pending)
             AppCard(stringResource(R.string.needs_review), pending.title, grant?.origin.orEmpty()) { review(pending) }

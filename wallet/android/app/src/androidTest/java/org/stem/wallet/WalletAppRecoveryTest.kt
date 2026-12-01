@@ -160,7 +160,8 @@ class WalletAppRecoveryTest {
             }.exceptionOrNull()
             assertEquals("App request is unavailable", archiveLookup?.message)
 
-            clickTag("wallet-tab-apps")
+            clickTag("wallet-tab-settings")
+            clickTag("wallet-open-apps")
             click("Website requests · 1")
             clickTag("wallet-request-filter-signed")
             compose.onNodeWithText("Saved from backup").assertIsDisplayed()

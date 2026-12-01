@@ -61,7 +61,7 @@ class WalletBiometricFlowTest {
         compose.onNodeWithText("Enabled on this device").assertIsDisplayed()
         capture("enabled")
 
-        compose.navigateUp("Settings", scroll = true)
+        compose.navigateUp("More", scroll = true)
         click("Lock wallet", scroll = true)
         expect { !model.unlocked }
         capture("unlock")

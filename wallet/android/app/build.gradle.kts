@@ -25,6 +25,15 @@ val walletNative by tasks.registering(Exec::class) {
     outputs.dir(walletLibraries)
 }
 
+val ckbLightLibraries = layout.buildDirectory.dir("generated/ckb-light-libs")
+val walletCkbLight by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "build-ckb-light.py", ckbLightLibraries.get().asFile, walletAbis.get())
+    inputs.property("walletAbis", walletAbis)
+    inputs.files(rootProject.file("build-ckb-light.py"), rootProject.file("ckb-light-devnet.patch"))
+    outputs.dir(ckbLightLibraries)
+}
+
 val walletAssets = layout.buildDirectory.dir("generated/ccc-assets")
 val walletCcc by tasks.registering(Exec::class) {
     val source = rootProject.file("../ccc")
@@ -41,8 +50,8 @@ android {
         applicationId = "org.stem.wallet"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         val revision = rootProject.file("../STEM_REVISION").readText().trim()
         buildConfigField("String", "STEM_REVISION", "\"$revision\"")
         buildConfigField("String", "WALLET_PASSKEY_RP_ID", "\"$passkeyDomain\"")
@@ -59,7 +68,7 @@ android {
     }
     kotlin { jvmToolchain(17) }
     buildFeatures { compose = true; buildConfig = true }
-    sourceSets.getByName("main").jniLibs.srcDir(walletLibraries)
+    sourceSets.getByName("main").jniLibs.srcDirs(walletLibraries, ckbLightLibraries)
     sourceSets.getByName("main").assets.srcDir(walletAssets)
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
@@ -83,6 +92,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.5.3")
     implementation("androidx.camera:camera-view:1.5.3")
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.03.00"))
@@ -90,4 +100,4 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
-tasks.named("preBuild") { dependsOn(walletNative, walletCcc) }
+tasks.named("preBuild") { dependsOn(walletNative, walletCkbLight, walletCcc) }

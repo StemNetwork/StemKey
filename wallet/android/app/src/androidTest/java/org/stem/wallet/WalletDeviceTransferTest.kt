@@ -306,7 +306,12 @@ class WalletDeviceTransferTest {
     private fun expect(condition: () -> Boolean) {
         compose.waitUntil(20_000) { compose.runOnUiThread(condition) }
     }
-    private fun tab(name: String) = compose.onNodeWithTag("wallet-tab-$name").performSemanticsAction(SemanticsActions.OnClick)
+    private fun tab(name: String) {
+        if (name == "spaces") {
+            compose.onNodeWithTag("wallet-tab-settings").performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithTag("wallet-open-spaces").performSemanticsAction(SemanticsActions.OnClick)
+        } else compose.onNodeWithTag("wallet-tab-$name").performSemanticsAction(SemanticsActions.OnClick)
+    }
     private fun field(label: String, text: String) = compose.onNodeWithTag("wallet-field:$label").performTextReplacement(text)
     private fun click(text: String, scroll: Boolean = false) {
         val node = compose.onNode(hasText(text) and hasClickAction())

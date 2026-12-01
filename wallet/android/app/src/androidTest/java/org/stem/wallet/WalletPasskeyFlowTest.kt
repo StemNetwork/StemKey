@@ -119,7 +119,7 @@ class WalletPasskeyFlowTest {
             assertFalse(record.encode().toString().contains(phrase.toString(Charsets.UTF_8)))
             capture("enabled")
 
-            compose.navigateUp("Settings")
+            compose.navigateUp("More")
             click("Backups & recovery")
             click("Create passkey backup")
             capture("export")

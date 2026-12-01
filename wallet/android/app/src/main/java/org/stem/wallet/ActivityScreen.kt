@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -270,13 +271,16 @@ internal class ActivityHistory {
     val history = mutableStateMapOf<Pair<Boolean, ActivityChain>, ChainHistory>()
     val errors = mutableStateMapOf<Pair<Boolean, ActivityChain>, ActivityLoadFailure>()
     val loading = mutableStateMapOf<Pair<Boolean, ActivityChain>, Unit>()
+    val lightSync = mutableStateMapOf<Pair<Boolean, ActivityChain>, Pair<String, String>>()
     private val requests = mutableMapOf<Pair<Boolean, ActivityChain>, Mutex>()
 
     suspend fun findOlder(loader: suspend (ActivityChain, Boolean, ChainHistory?) -> ChainHistory,
         scope: Boolean, chain: ActivityChain, id: String?) {
         val key = scope to chain
         while (key !in errors && hasOlderMatchCandidates(scope, chain, id)) {
+            val previous = history[key]
             load(loader, scope, chain, older = true)
+            if (history[key] === previous) return
         }
     }
 
@@ -302,9 +306,14 @@ internal class ActivityHistory {
                 next.rows()
                 history[key] = next
                 errors.remove(key)
+                lightSync.remove(key)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (progress: CkbLightSyncing) {
+                lightSync[key] = progress.processed to progress.tip
+                errors.remove(key)
             } catch (unavailable: Exception) {
+                lightSync.remove(key)
                 val message = unavailable.message?.take(200)?.takeIf(String::isNotBlank) ?: "Activity is temporarily unavailable."
                 errors[key] = ActivityLoadFailure(message, older)
             } finally {
@@ -328,7 +337,8 @@ internal fun WalletActivity(model: WalletModel, state: ActivityBrowser, modifier
     AccountActivity(state, modifier, scroll, connected = model.profile != null, multipleAccounts = model.accounts.entries.size > 1,
         local = local, loader = model::loadActivity, asset = asset, back = back, assetSearch = search,
         openReceipt = { openReceipt(it.id) }, openIndexed = openIndexed, selectedKey = selectedKey,
-        accountNames = accountNames, recheckBalance = model::recheckAccountBalances, canFilterPending = asset == null, backLabel = backLabel)
+        accountNames = accountNames, recheckBalance = model::recheckAccountBalances, canFilterPending = asset == null,
+        backLabel = backLabel, ckbLightProgress = model.ckbLightProgress)
 }
 
 @Composable
@@ -338,6 +348,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     openReceipt: (Receipt) -> Unit = {}, accountNames: Map<Int, String> = emptyMap(),
     assetSearch: ActivityAssetSearch? = null, recheckBalance: (suspend () -> AccountRecheck)? = null, selectedKey: String? = null,
     canFilterPending: Boolean = false, backLabel: String? = null, readOnly: Boolean = false,
+    ckbLightProgress: Pair<String, String>? = null,
     openIndexed: (IndexedActivity) -> Unit) {
     val coroutine = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -352,6 +363,10 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     val selected = fixed ?: state.chain
     val chains = selected?.let(::listOf) ?: ActivityChain.entries
     val allAccounts = state.allAccounts
+    val ckbScope = allAccounts to ActivityChain.CKB
+    val lightScan = historiesForAsset.lightSync[ckbScope]
+    val ckbProgress = lightScan ?: ckbLightProgress
+    val ckbSyncing = ckbProgress != null && ActivityChain.CKB in chains
     val pendingOnly = canFilterPending && state.pendingOnly
     val query = state.transactionId
     val hasFilters = (fixedChain == null && asset?.fixedChain == null && state.chain != null) ||
@@ -437,7 +452,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     }
     BackHandler(enabled = state.showSearch && selectedKey == null, onBack = ::closeSearch)
     LaunchedEffect(historiesForAsset, selected, allAccounts, connected, pendingOnly, query, editing, direction,
-        state.searchPaused, refreshRequest, retryChain) {
+        state.searchPaused, refreshRequest, retryChain, ckbSyncing) {
         if (connected && !pendingOnly) coroutineScope {
             val retry = retryChain
             if (retry != null) {
@@ -446,7 +461,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
             }
             if (rechecking) {
                 val balances = recheckBalance?.let { check -> async { check() } }
-                val historyChecks = chains.map { chain ->
+                val historyChecks = chains.filterNot { ckbSyncing && it == ActivityChain.CKB }.map { chain ->
                     async {
                         historiesForAsset.load(read, allAccounts, chain, refresh = true)
                         (allAccounts to chain) !in historiesForAsset.errors
@@ -463,10 +478,20 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                 handledRefresh = refreshRequest
             }
             for (chain in chains) launch {
+                if (ckbSyncing && chain == ActivityChain.CKB) return@launch
                 if (!rechecking && (allAccounts to chain) !in historiesForAsset.errors) historiesForAsset.load(read, allAccounts, chain)
                 if (searchOlder && !editing && !state.searchPaused) {
                     historiesForAsset.findOlder(read, allAccounts, chain, query)
                 }
+            }
+        }
+    }
+
+    LaunchedEffect(historiesForAsset, ckbScope, connected, pendingOnly, ActivityChain.CKB in chains, lightScan != null) {
+        if (connected && !pendingOnly && ActivityChain.CKB in chains && lightScan != null) {
+            while (ckbScope in historiesForAsset.lightSync) {
+                delay(2500)
+                historiesForAsset.load(read, allAccounts, ActivityChain.CKB, refresh = true)
             }
         }
     }
@@ -482,7 +507,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     }
     val initialLoad = connected && chains.any { chain ->
         val key = allAccounts to chain
-        key !in historiesForAsset.history && key !in historiesForAsset.errors
+        key !in historiesForAsset.history && key !in historiesForAsset.errors && (!ckbSyncing || chain != ActivityChain.CKB)
     }
     val hasOlder = histories.any(ChainHistory::hasMore)
     val remaining = if (pendingOnly || !searchOlder) emptyList() else chains.filter { historiesForAsset.hasOlderMatchCandidates(allAccounts, it, query) }
@@ -491,6 +516,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     val empty = when {
         editing -> null
         pendingOnly -> stringResource(R.string.activity_no_pending)
+        ckbSyncing -> null
         initialLoad -> stringResource(R.string.loading_chain_activity)
         searchOlder && canSearchOlder && !state.searchPaused -> null
         partial && connected -> stringResource(R.string.no_available_history)
@@ -514,6 +540,10 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                     stringResource(if (recheckBalance == null) R.string.refresh else R.string.activity_recheck_account))
             }
         }, extraItems = {
+            if (ckbSyncing && !pendingOnly && ckbProgress != null) item(key = "ckb-light-sync") {
+                Text(stringResource(R.string.ckb_light_sync_progress, ckbProgress.first, ckbProgress.second),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
             if (editing && draftId != null) item(key = "activity-transaction-choice") {
                 ActivityLedgerRow("activity-search-transaction", isSelected = false, open = { applyTransaction(draftId) }) {
                     WalletGlyph(R.drawable.stemkey_ic_magnifying_glass, 18.dp, color = MaterialTheme.colorScheme.primary)

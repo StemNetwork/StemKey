@@ -1,0 +1,154 @@
+diff --git a/external/ckb-light-client/light-client-lib/src/bridge_core/lifecycle.rs b/external/ckb-light-client/light-client-lib/src/bridge_core/lifecycle.rs
+index e3137ea..e25a797 100644
+--- a/external/ckb-light-client/light-client-lib/src/bridge_core/lifecycle.rs
++++ b/external/ckb-light-client/light-client-lib/src/bridge_core/lifecycle.rs
+@@ -176,6 +176,11 @@ pub fn init(
+         BridgeError::Config(e.to_string())
+     })?;
+ 
++    if let Some(expected) = &run_env.expected_genesis {
++        if format!("{:#x}", consensus.genesis_block().hash()) != *expected {
++            return Err(BridgeError::Config("CKB spec genesis does not match wallet profile".into()));
++        }
++    }
+     info!("Initializing genesis block...");
+     storage.init_genesis_block(consensus.genesis_block().data());
+ 
+diff --git a/external/ckb-light-client/light-client-lib/src/types.rs b/external/ckb-light-client/light-client-lib/src/types.rs
+index 94a1571..3f269ac 100644
+--- a/external/ckb-light-client/light-client-lib/src/types.rs
++++ b/external/ckb-light-client/light-client-lib/src/types.rs
+@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
+ #[serde(deny_unknown_fields)]
+ pub struct RunEnv {
+     pub chain: String,
++    #[serde(default)]
++    pub expected_genesis: Option<String>,
+     pub store: StoreConfig,
+     pub network: NetworkConfig,
+     pub rpc: RpcConfig,
+diff --git a/external/ckb-light-client/light-client-lib/src/bridge_core/history.rs b/external/ckb-light-client/light-client-lib/src/bridge_core/history.rs
+index 2ba5410..abdf995 100644
+--- a/external/ckb-light-client/light-client-lib/src/bridge_core/history.rs
++++ b/external/ckb-light-client/light-client-lib/src/bridge_core/history.rs
+@@ -138,6 +138,17 @@ pub(crate) fn snapshot(
+     identity: &RecoveryIdentity,
+     chain: &ChainSnapshot,
+     network: &str,
++) -> Result<Value, BridgeError> {
++    snapshot_inner(storage, script, identity, chain, network, true)
++}
++
++fn snapshot_inner(
++    storage: &Storage,
++    script: &packed::Script,
++    identity: &RecoveryIdentity,
++    chain: &ChainSnapshot,
++    network: &str,
++    full_history: bool,
+ ) -> Result<Value, BridgeError> {
+     // Excludes registrations and every DB write; caller excludes partial rollback/tip updates.
+     let conn = storage.conn.lock().map_err(|_| unavailable())?;
+@@ -174,6 +185,15 @@ pub(crate) fn snapshot(
+     if !prefixed(&conn, &Key::Meta("MATCHED_BLOCKS").into_vec(), 0)?.is_empty() {
+         return Err(unavailable());
+     }
++    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
++    let mut anchor = json!({"version":1,"complete":true,"network":network,
++        "genesisHash":format!("{:#x}",identity.genesis_hash),"storeGeneration":identity.store_generation,
++        "script":ckb_jsonrpc_types::Script::from(script.clone()),
++        "registration":hex(&registration[8..]),"startHeight":start.to_string(),
++        "tipHeight":tip.to_string(),"tipHash":format!("{:#x}",chain.anchor.calc_header_hash()),
++        "processedThrough":through.to_string()});
++    // A wallet paging through this index needs coverage and chain identity only.
++    if !full_history { return Ok(anchor); }
+     let prefix = [
+         vec![KeyPrefix::TxLockScript as u8],
+         extract_raw_data(script),
+@@ -208,15 +228,19 @@ pub(crate) fn snapshot(
+         }
+         hashes.insert(format!("{hash:#x}"));
+     }
+-    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+-    Ok(json!({"version":1,"complete":true,"network":network,
+-        "genesisHash":format!("{:#x}",identity.genesis_hash),"storeGeneration":identity.store_generation,
+-        "script":ckb_jsonrpc_types::Script::from(script.clone()),
+-        "registration":hex(&registration[8..]),"startHeight":start.to_string(),
+-        "tipHeight":tip.to_string(),"tipHash":format!("{:#x}",chain.anchor.calc_header_hash()),
+-        "processedThrough":through.to_string(),"hashes":hashes}))
++    anchor["hashes"] = json!(hashes);
++    Ok(anchor)
+ }
++
+ pub fn get_history_snapshot(script_json: &str) -> Result<String, BridgeError> {
++    get_history(script_json, true)
++}
++
++pub fn get_history_anchor(script_json: &str) -> Result<String, BridgeError> {
++    get_history(script_json, false)
++}
++
++fn get_history(script_json: &str, full_history: bool) -> Result<String, BridgeError> {
+     if !is_running() {
+         return Err(BridgeError::NotInitialized);
+     }
+@@ -234,12 +258,16 @@ pub fn get_history_snapshot(script_json: &str) -> Result<String, BridgeError> {
+     let network = match consensus.id.as_str() {
+         "ckb" => "MAINNET",
+         "ckb_testnet" => "TESTNET",
+-        _ => return Err(unavailable()),
++        id => id,
+     };
+     let value = peers
+         .recovery()
+         .with_chain_snapshot(|identity, chain| {
+-            snapshot(storage.storage(), &script.into(), identity, chain, network)
++            if full_history {
++                snapshot(storage.storage(), &script.into(), identity, chain, network)
++            } else {
++                snapshot_inner(storage.storage(), &script.into(), identity, chain, network, false)
++            }
+         })
+         .map_err(|_| unavailable())??;
+     serde_json::to_string(&value).map_err(|_| unavailable())
+diff --git a/external/ckb-light-client/light-client-lib/src/jni_bridge/query.rs b/external/ckb-light-client/light-client-lib/src/jni_bridge/query.rs
+index 1e01616..1fd3108 100644
+--- a/external/ckb-light-client/light-client-lib/src/jni_bridge/query.rs
++++ b/external/ckb-light-client/light-client-lib/src/jni_bridge/query.rs
+@@ -483,3 +483,17 @@ pub extern "C" fn Java_com_nervosnetwork_ckblightclient_LightClientNative_native
+         }
+     })
+ }
++
++#[no_mangle]
++pub extern "C" fn Java_com_nervosnetwork_ckblightclient_LightClientNative_nativeGetHistoryAnchor(
++    mut env: JNIEnv, _class: JClass, script_json: JString,
++) -> jstring {
++    guard_jni(std::ptr::null_mut(), move || {
++        let script = match jstring_to_string(&mut env, &script_json, "nativeGetHistoryAnchor") {
++            Some(s) => s, None => return ptr::null_mut(),
++        };
++        match crate::bridge_core::history::get_history_anchor(&script) {
++            Ok(json) => json_to_jstring(&mut env, &json), Err(_) => ptr::null_mut(),
++        }
++    })
++}
+diff --git a/external/ckb-light-client/light-client-lib/src/protocols/light_client/mod.rs b/external/ckb-light-client/light-client-lib/src/protocols/light_client/mod.rs
+index c765c9a..35ab477 100644
+--- a/external/ckb-light-client/light-client-lib/src/protocols/light_client/mod.rs
++++ b/external/ckb-light-client/light-client-lib/src/protocols/light_client/mod.rs
+@@ -901,6 +901,14 @@ impl LightClientProtocol {
+                         );
+                     }
+                     let start_number: BlockNumber = last_tip.raw().number().unpack();
++                    if start_number == last_number
++                        && last_number != 0
++                        && last_tip.calc_header_hash() == last_header.header().hash()
++                        && total_difficulty == last_total_difficulty
++                    {
++                        // A new session still needs a proof before it can serve filters.
++                        return self.build_prove_request_content_from_genesis(last_header).await;
++                    }
+                     if start_number >= last_number {
+                         warn!(
+                             "block number ({}) in storage is not less than \

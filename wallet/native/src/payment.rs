@@ -58,6 +58,7 @@ pub(crate) struct Profile {
     pub(crate) staking: Option<staking::Deployment>,
     pub(crate) markets: Option<markets::Config>,
     pub(crate) capped_token: Option<AssetProgram>,
+    pub(crate) intent_lock: Option<AssetProgram>,
     pub(crate) collectible: Option<AssetProgram>,
     pub(crate) shared_vault: Option<stem_spaces::Deployment>,
     pub(crate) governance: Option<AssetProgram>,
@@ -87,8 +88,29 @@ pub(crate) struct Ckb {
     rpc: String,
     pub(crate) genesis: H256,
     secp_dep: JsonPoint,
+    light_client: Option<CkbLight>,
     #[serde(default)]
     payment_tokens: Vec<xudt::CkbToken>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CkbLight {
+    spec: String,
+    sha256: String,
+    peer: String,
+    tunnel: String,
+}
+
+impl CkbLight {
+    fn validate(&self) -> Result<()> {
+        ensure!(self.spec.starts_with("https://") && self.spec.len() <= 1024 &&
+            self.tunnel.starts_with("wss://") && self.tunnel.len() <= 1024 &&
+            self.sha256.len() == 64 && self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) &&
+            (46..=64).contains(&self.peer.len()) && self.peer.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+            "Invalid CKB light client configuration");
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -151,6 +173,9 @@ impl Profile {
             self.ckb.rpc.len() <= 1024 && (self.ckb.rpc.starts_with("https://") || self.ckb.rpc.starts_with("http://")),
             "CKB RPC must be an HTTP(S) URL"
         );
+        if let Some(light_client) = &self.ckb.light_client {
+            light_client.validate()?;
+        }
         match (&self.stem.host, self.stem.port, &self.stem.https_rpc) {
             (Some(host), Some(port), None) => ensure!(
                 !host.is_empty() && host.len() <= 253 && port != 0
@@ -189,6 +214,11 @@ impl Profile {
         }
         for program in self.capped_token.iter().chain(&self.collectible).chain(&self.governance) {
             program.validate(&self.stem)?;
+        }
+        if let Some(intent) = &self.intent_lock {
+            intent.validate(&self.stem)?;
+            let capped = self.capped_token.as_ref().context("Token swaps require a capped-token deployment")?;
+            ensure!(intent.dep != capped.dep && intent.code_hash != capped.code_hash, "Token swaps require a distinct Intent Lock");
         }
         if let Some(vault) = &self.shared_vault {
             vault.validate(&self.stem)?;

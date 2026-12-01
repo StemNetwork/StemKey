@@ -12,6 +12,8 @@ use wire::{CONTROLLER, HOLDING, MAX_STATE_SIZE, Metadata, SEED_SIZE, Supply};
 type Seed = [u8; SEED_SIZE];
 type Live = (OutPoint, Cell);
 
+pub(crate) mod swap;
+
 impl AssetProgram {
     fn script(&self, role: u8, seed: &Seed) -> Script {
         account::script(&self.code_hash, ScriptHashType::Data, &wire::arguments(role, seed))
@@ -131,6 +133,10 @@ fn holding_cell(owner: &Script, ty: Script, capacity: u64, units: u128) -> Resul
 }
 
 pub(crate) fn plan(body: Value, key: Option<&WalletKey>) -> Result<Value> {
+    plan_to(body, key, None)
+}
+
+fn plan_to(body: Value, key: Option<&WalletKey>, output_lock: Option<Script>) -> Result<Value> {
     let operation: Operation = serde_json::from_value(body["operation"].clone()).context("Unknown token action")?;
     let draft: Draft = serde_json::from_value(body.clone())?;
     let profile = &draft.funds.profile;
@@ -139,8 +145,12 @@ pub(crate) fn plan(body: Value, key: Option<&WalletKey>) -> Result<Value> {
     let owner_args = draft.funds.sender()?;
     ensure!(key.is_none_or(|key| account::arguments(key) == owner_args), "Wallet owner changed");
     let owner = account::stem_lock(&profile.stem.lock_code, owner_args);
-    let recipient =
-        if operation == Operation::Send { stem_spaces::recipient(profile, draft.recipient.trim())?.0 } else { owner.clone() };
+    let recipient = match output_lock {
+        Some(lock) if operation == Operation::Send => lock,
+        Some(_) => anyhow::bail!("Only a token transfer can use an Intent Lock"),
+        None if operation == Operation::Send => stem_spaces::recipient(profile, draft.recipient.trim())?.0,
+        None => owner.clone(),
+    };
     let fee = amount(&draft.fee)?;
     ensure!(fee != 0, "Network fee must be positive");
     let units_text = body["units"].as_str().context("Enter the token amount")?;

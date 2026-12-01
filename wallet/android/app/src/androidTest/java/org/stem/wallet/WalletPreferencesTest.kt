@@ -233,7 +233,7 @@ class WalletPreferencesTest {
         tap("settings-network", scroll = true)
         click("Paste network profile", scroll = true)
         fill("Network profile", "unfinished-network-draft")
-        compose.navigateUp("Settings")
+        compose.navigateUp("More")
         choose("chinese", scroll = true)
         awaitText("钱包安全")
         tap("settings-network", scroll = true)

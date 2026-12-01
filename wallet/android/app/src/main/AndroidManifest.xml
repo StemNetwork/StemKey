@@ -8,6 +8,7 @@
         android:roundIcon="@mipmap/ic_wallet_launcher"
         android:theme="@style/Theme.StemWallet" android:localeConfig="@xml/wallet_locales">
         <meta-data android:name="asset_statements" android:resource="@string/wallet_passkey_asset_statements" />
+        <service android:name=".CkbLightService" android:process=":ckblight" android:exported="false" />
         <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false" android:exported="false">
             <meta-data android:name="autoStoreLocales" android:value="true" />

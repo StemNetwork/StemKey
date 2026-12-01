@@ -173,6 +173,7 @@ private data class MailboxScan(val from: Long, val through: Long? = null, val cu
 
 internal class Ledgers(val profile: JSONObject, private val account: JSONObject? = null) {
     private val ckb = profile.getJSONObject("ckb")
+    private val ckbLight = CkbLightProfile.fromProfile(ckb)?.let(::CkbLightQueries)
     private val stem = profile.getJSONObject("stem")
     private val bridge = profile.optJSONObject("bridge")
     private val checkpointConfig = profile.optJSONObject("checkpoint") ?: bridge
@@ -180,6 +181,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
     private val stakeRoute = staking?.let { NativeWallet.json("stake_routes", JSONObject().put("profile", profile)) }
     private val marketConfig = account?.let { NativeWallet.run("markets", base()) as? JSONObject }
     private val cappedConfig = profile.optJSONObject("capped_token")
+    private val intentConfig = profile.optJSONObject("intent_lock")
     private val collectibleConfig = profile.optJSONObject("collectible")
     private val governanceConfig = profile.optJSONObject("governance")
     private val intercellConfig = account?.let { NativeWallet.run("intercell_routes", base()) as? JSONObject }
@@ -205,6 +207,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
     val spores = (NativeWallet.run("spores", profile) as JSONArray).objects().map(SporeRoute::read)
 
     private fun rpc(method: String, vararg args: Any): Any {
+        ckbLight?.takeIf { it.supports(method) }?.let { return it.get(method, args) }
         val url = requireNotNull(ckbRpcUrl(ckb.getString("rpc"), allowHttp = true)) { "Invalid CKB RPC URL" }
         require(BuildConfig.DEBUG || url.scheme == "https") { "CKB RPC requires HTTPS" }
         val request = JSONObject().put("jsonrpc", "2.0").put("id", 1)
@@ -420,20 +423,21 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
     private fun proof() = JSONObject().put("profile", profile)
     private fun tip() = hexLong(rpc("get_tip_block_number").toString())
 
-    fun ckbIndexTip(): CkbIndexTip {
+    fun ckbIndexTip(lock: JSONObject? = account?.optJSONObject("ckb_lock")): CkbIndexTip {
         checkCkb()
-        return indexerTip()
+        return indexerTip(lock)
     }
 
-    private fun indexerTip(): CkbIndexTip {
-        val tip = rpc("get_indexer_tip") as? JSONObject ?: error("CKB indexer is catching up")
+    private fun indexerTip(lock: JSONObject? = account?.optJSONObject("ckb_lock")): CkbIndexTip {
+        val tip = if (ckbLight != null && lock != null) ckbLight.indexerTip(lock)
+            else rpc("get_indexer_tip") as? JSONObject ?: error("CKB indexer is catching up")
         return CkbIndexTip(hexLong(tip.getString("block_number")), tip.getString("block_hash").lowercase())
     }
 
-    private fun <T> readCkbIndex(at: CkbIndexTip, read: () -> T): T {
-        if (indexerTip() != at) throw CkbIndexMoved()
+    private fun <T> readCkbIndex(at: CkbIndexTip, lock: JSONObject? = account?.optJSONObject("ckb_lock"), read: () -> T): T {
+        if (indexerTip(lock) != at) throw CkbIndexMoved()
         val result = read()
-        if (indexerTip() != at) throw CkbIndexMoved()
+        if (indexerTip(lock) != at) throw CkbIndexMoved()
         return result
     }
 
@@ -456,8 +460,9 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
 
     fun stemHeight(): Long = stemIdentity().getLong("height")
 
-    fun activityAnchor(chain: ActivityChain, asset: ActivityAsset? = null): ActivityAnchor = when (chain) {
-        ActivityChain.CKB -> ckbIndexTip().let { ActivityAnchor(it.height, it.hash) }
+    fun activityAnchor(chain: ActivityChain, asset: ActivityAsset? = null,
+        ckbLock: JSONObject? = account?.optJSONObject("ckb_lock")): ActivityAnchor = when (chain) {
+        ActivityChain.CKB -> ckbIndexTip(ckbLock).let { ActivityAnchor(it.height, it.hash) }
         ActivityChain.STEM -> stemActivityAnchor(assetOnly = asset != null)
     }
 
@@ -514,7 +519,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             }
             return previous.advance(pages)
         }
-        val anchor = activityAnchor(chain, asset)
+        val anchor = activityAnchor(chain, asset, subjects.firstOrNull()?.account?.optJSONObject("ckb_lock"))
         val pages = subjects.associate { subject -> subject.index to activityPage(chain, subject, anchor, null, asset) }
         return ChainHistory(chain, anchor, subjects, pages)
     }
@@ -704,7 +709,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
     private fun ckbActivity(lock: JSONObject, anchor: ActivityAnchor, after: String?, asset: ActivityAsset?): ActivityPage {
         val end = "0x${anchor.height.toString(16)}"
         fun verifyCoverage() {
-            check(indexerTip().height >= anchor.height) { "CKB activity index moved backwards" }
+            check(indexerTip(lock).height >= anchor.height) { "CKB activity index moved backwards" }
             check(rpc("get_block_hash", end).toString().equals(anchor.hash, true)) { "CKB changed its indexed block. Refresh to continue." }
         }
         verifyCoverage()
@@ -933,9 +938,9 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         }
         val balance = when (entry.chain) {
             RecipientChain.CKB -> {
-                val at = ckbIndexTip()
                 val lock = descriptor.getJSONObject("ckb_lock")
-                readCkbIndex(at) {
+                val at = ckbIndexTip(lock)
+                readCkbIndex(at, lock) {
                     val capacity = units(search(lock, "lock", true).asJson())
                     readHoldings(WatchedAssetKind.BRIDGE_TOKEN) {
                         tokens.mapNotNull { token ->
@@ -1869,12 +1874,16 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             .objects().map(CappedToken::read).sortedBy { it.name.lowercase() }
     }
 
+    private fun cappedOwner(address: String) =
+        NativeWallet.json("watch_address", proof().put("chain", "stem").put("address", address))
+
+    fun cappedTokensAt(address: String) = cappedTokens(cappedOwner(address))
+
     fun requestedCappedToken(id: String, recipient: String): CappedToken? {
         if (cappedConfig == null) return null
         cappedTokens().firstOrNull { it.id == id }?.let { return it }
         if (recipient == signer().getString("stem")) return null
-        val owner = NativeWallet.json("watch_address", proof().put("chain", "stem").put("address", recipient))
-        return cappedTokens(owner).firstOrNull { it.id == id }
+        return cappedTokensAt(recipient).firstOrNull { it.id == id }
     }
 
     fun cappedPlan(form: CappedForm, receipts: List<Receipt>): Plan {
@@ -1889,6 +1898,65 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             .put("stem_code", stemLive(stem.getJSONObject("lock_dep"))).put("capped_code", stemLive(dependency))
         val review = NativeWallet.json("capped_token_prepare", request)
         return reviewedPlan(form.operation.action, recipient, request, review, snapshot.getLong("height"))
+    }
+
+    private fun swapRequest(network: JSONObject, height: Long, fee: String): JSONObject {
+        val program = checkNotNull(cappedConfig) { "This profile has no capped-token program" }
+        val intent = checkNotNull(intentConfig) { "This profile has no token swap deployment" }
+        return base().put("kind", "stem").put("recipient", signer().getString("stem")).put("amount", "0").put("fee", fee)
+            .put("bond_per_byte", network.getLong("bond_per_byte")).put("state_overhead", network.getLong("state_overhead"))
+            .put("height", height).put("stem_code", stemLive(stem.getJSONObject("lock_dep")))
+            .put("capped_code", stemLive(program.getJSONObject("dep"))).put("intent_code", stemLive(intent.getJSONObject("dep")))
+    }
+
+    fun swapPlan(form: TokenSwapForm, receipts: List<Receipt>): Plan {
+        val (network, snapshot) = cappedCells()
+        val height = snapshot.getLong("height")
+        val request = swapRequest(network, height, form.fee).put("swap_operation", form.operation.wire)
+        val cells = availableStemCells(snapshot, receipts)
+        if (form.operation == TokenSwapOperation.POST) {
+            val funding = form.wantedOwner?.let { address ->
+                val lock = cappedOwner(address).getString("stem_lock_hash")
+                mergeSwapCells(cells, cappedCells(lock).second.getJSONArray("cells"))
+            } ?: cells
+            request.put("capped_id", checkNotNull(form.give))
+                .put("units", form.giveAmount).put("wanted_seed", checkNotNull(form.wantedSeed))
+                .put("wanted_amount", form.wantedAmount).put("offer_salt", form.salt)
+                .put("stem_cells", funding)
+        } else {
+            val point = checkNotNull(form.point)
+            check(point.outPointBytes() !in reservedInputs(false, receipts)) { "This swap already has a pending transaction" }
+            val offered = stemLive(point, "This offer was already accepted or cancelled")
+            request.put("out_point", point).put("offered_cell", offered).put("offer", form.offer)
+            val lock = NativeWallet.run("capped_swap_lock_hash", request).toString()
+            val offeredSnapshot = cappedCells(lock).second
+            val offeredCells = availableStemCells(offeredSnapshot, receipts)
+            request.put("stem_cells", mergeSwapCells(cells, offeredCells, JSONArray().put(offered)))
+        }
+        val review = NativeWallet.json("capped_swap_prepare", request)
+        return reviewedPlan(form.operation.action, request.getString("recipient"), request, review, height)
+    }
+
+    private fun mergeSwapCells(vararg sets: JSONArray) =
+        JSONArray(sets.flatMap { rows -> List(rows.length(), rows::getString) }.distinctBy(::stemRecordKey))
+
+    fun swapOfferLive(point: JSONObject): Boolean =
+        !stemQuery("/stem/cell", point.outPointBytes()).getJSONObject("value").isNull("cell")
+
+    fun signSwapOffer(post: Receipt, phrase: ByteArray): JSONObject {
+        check(post.action == Action.STEM_TOKEN_OFFER && post.certified != null && post.rejected == null) {
+            "Wait for the offer to confirm"
+        }
+        val saved = JSONObject(checkNotNull(post.swap))
+        val point = saved.getJSONObject("out_point")
+        val identity = stemIdentity()
+        val height = identity.getLong("height")
+        val request = swapRequest(identity.getJSONObject("value"), height, "0.01")
+            .put("out_point", point).put("offered_cell", stemLive(point, "This offer was already accepted or cancelled"))
+            .put("wanted_seed", saved.getJSONObject("wanted_seed"))
+            .put("wanted_units", saved.getJSONObject("receive").getString("units"))
+            .put("valid_before", Math.addExact(height, 1200L)).put("max_fee", "0.05")
+        return NativeWallet.json("capped_swap_quote", request, phrase)
     }
 
     fun collectibles(owner: JSONObject = signer()): List<NativeCollectible> {
@@ -2583,9 +2651,19 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
                     "Stem input data changed since review")
             }
             check(stemLive(stem.getJSONObject("lock_dep")) == plan.request.getString("stem_code")) { "Stem Lock code changed" }
-            if (plan.action.cappedToken) {
+            if (plan.action.cappedToken || plan.action.tokenSwap) {
                 check(stemLive(checkNotNull(cappedConfig).getJSONObject("dep")) == plan.request.getString("capped_code")) {
                     "Stem capped-token code changed since review"
+                }
+            }
+            if (plan.action.tokenSwap) {
+                check(stemLive(checkNotNull(intentConfig).getJSONObject("dep")) == plan.request.getString("intent_code")) {
+                    "Stem Intent Lock changed since review"
+                }
+                if (plan.action == Action.STEM_TOKEN_SWAP) {
+                    check(Math.addExact(stemHeight(), 1L) < plan.review.getJSONObject("swap").getLong("expires")) {
+                        "Swap offer has expired"
+                    }
                 }
             }
             if (plan.action.nativeCollectible) {
@@ -2641,6 +2719,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             }
         }
         val operation = when {
+            plan.action.tokenSwap -> "capped_swap_sign"
             plan.action.cappedToken -> "capped_token_sign"
             plan.action.nativeCollectible -> "collectible_sign"
             else -> "sign"
@@ -2654,6 +2733,11 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         if (plan.action.cappedToken) {
             check(signed.getJSONObject("supply").toString() == plan.review.getJSONObject("supply").toString()) {
                 "Signed transaction differs from review"
+            }
+        }
+        if (plan.action.tokenSwap) {
+            check(signed.getJSONObject("swap").toString() == plan.review.getJSONObject("swap").toString()) {
+                "Signed swap differs from review"
             }
         }
         if (plan.action.nativeCollectible) {
@@ -2683,7 +2767,7 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             mailboxType = plan.mailboxType, mailboxSearchFrom = mailboxSearchFrom,
             batch = signed.optJSONObject("batch")?.toString(), consolidation = signed.optJSONObject("consolidation")?.toString(),
             supply = signed.optJSONObject("supply")?.toString(), collectible = signed.optJSONObject("collectible")?.toString(),
-            paymentAccounting = plan.payment)
+            paymentAccounting = plan.payment, swap = signed.optJSONObject("swap")?.toString())
     }
 
     fun checkSubmission(receipt: Receipt, resubmitting: Boolean): Receipt? {

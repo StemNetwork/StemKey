@@ -26,6 +26,7 @@ Use JDK 17, Android SDK 36, NDK `27.1.12297006`, Node.js 20+, Python 3.12+ and r
 
 ```sh
 rustup toolchain install 1.98.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android,x86_64-linux-android
 npm ci --prefix wallet/ccc
 (cd wallet/android && ./gradlew :app:assembleDebug)
 adb install -r wallet/android/app/build/outputs/apk/debug/app-debug.apk

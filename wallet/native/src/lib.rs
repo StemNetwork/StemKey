@@ -120,6 +120,17 @@ pub fn request(action: &str, body: Value, secret: &[u8]) -> Result<Value> {
         }
         "capped_tokens" => payment::capped::catalog(body),
         "capped_token_prepare" => payment::capped::plan(body, None),
+        "capped_swap_prepare" => payment::capped::swap::plan(body, None),
+        "capped_swap_lock_hash" => payment::capped::swap::offer_lock_hash(body),
+        "capped_swap_sign" | "capped_swap_quote" => {
+            ensure!(!secret.is_empty(), "Wallet is locked");
+            let key = account::key(secret, account_index(&body)?)?;
+            if action == "capped_swap_quote" {
+                payment::capped::swap::quote(body, &key)
+            } else {
+                payment::capped::swap::plan(body, Some(&key))
+            }
+        }
         "capped_token_sign" => {
             ensure!(!secret.is_empty(), "Wallet is locked");
             let key = account::key(secret, account_index(&body)?)?;

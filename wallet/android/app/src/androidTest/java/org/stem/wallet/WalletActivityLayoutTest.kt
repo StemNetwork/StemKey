@@ -154,7 +154,7 @@ class WalletActivityLayoutTest {
             val envelope = JSONObject().put("format", "stem-peer-space-1").put("proposal", JSONObject(proposal.packet))
             adapter.message(mailbox, message, PeerPairing.seal(outgoing, message, envelope.toString().toByteArray()))
         }
-        val spaces = hasTestTag("wallet-tab-spaces")
+        val spaces = hasTestTag("wallet-tab-settings")
         fun badge(description: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, description)
         fun expectBadge(description: String) {
             compose.waitUntil(15_000) { compose.onAllNodes(spaces and badge(description)).fetchSemanticsNodes().size == 1 }
@@ -180,7 +180,8 @@ class WalletActivityLayoutTest {
             capture("peer-navigation-wide-en", landscape = true)
             orient(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
 
-            tap("wallet-tab-spaces")
+            tap("wallet-tab-settings")
+            compose.onNodeWithTag("wallet-open-spaces").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             compose.onNode(spaces).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
             click("Approval inbox · 1")
             val requestTag = "peer-message-${request.id}"
@@ -213,7 +214,8 @@ class WalletActivityLayoutTest {
             val approval = PeerPairing.newMessage()
             upload(approval)
             expectBadge(chineseBadge)
-            tap("wallet-tab-spaces")
+            tap("wallet-tab-settings")
+            compose.onNodeWithTag("wallet-open-spaces").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             click("审批收件箱 · 1")
             val approvalTag = "peer-message-${approval.id}"
             awaitTag(approvalTag)

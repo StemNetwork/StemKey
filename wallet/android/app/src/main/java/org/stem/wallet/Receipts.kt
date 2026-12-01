@@ -43,6 +43,9 @@ internal enum class Action(val caption: String, val ckbSource: Boolean) {
     STEM_TOKEN_MINT("Mint token on Stem", false),
     STEM_TOKEN_BURN("Burn token on Stem", false),
     STEM_TOKEN_SEND("Send token on Stem", false),
+    STEM_TOKEN_OFFER("Post token offer", false),
+    STEM_TOKEN_SWAP("Exchange tokens on Stem", false),
+    STEM_TOKEN_CANCEL_OFFER("Cancel token offer", false),
     STEM_COLLECTIBLE_CREATE("Create collectible", false),
     STEM_COLLECTIBLE_EDIT("Edit artwork content", false),
     STEM_COLLECTIBLE_SEND("Send collectible", false),
@@ -50,6 +53,7 @@ internal enum class Action(val caption: String, val ckbSource: Boolean) {
     val nativeCollectible get() = this in setOf(STEM_COLLECTIBLE_CREATE, STEM_COLLECTIBLE_EDIT, STEM_COLLECTIBLE_SEND, STEM_COLLECTIBLE_BURN)
     val cappedToken get() = this in setOf(STEM_TOKEN_CREATE, STEM_TOKEN_MINT, STEM_TOKEN_BURN, STEM_TOKEN_SEND)
     val changesCappedSupply get() = this == STEM_TOKEN_MINT || this == STEM_TOKEN_BURN
+    val tokenSwap get() = this == STEM_TOKEN_OFFER || this == STEM_TOKEN_SWAP || this == STEM_TOKEN_CANCEL_OFFER
     val spore get() = this in setOf(SPORE_DEPOSIT, SPORE_RETURN, SPORE_SEND, SPORE_IMPORT)
     val consolidation get() = this == CKB_CONSOLIDATE || this == STEM_CONSOLIDATE
     val batchPayment get() = this == CKB_BATCH || this == STEM_BATCH
@@ -164,6 +168,7 @@ internal data class Receipt(
     val paymentAccounting: PaymentAccounting? = null,
     val submissionAttempts: List<ReceiptSubmissionAttempt> = emptyList(),
     val collectibleEditDraftId: String? = null,
+    val swap: String? = null,
 ) {
     val hasPaymentDetails get() = batch != null || paymentAccounting != null
     val pending get() = nextCheck(ReceiptChain.CKB) != null || nextCheck(ReceiptChain.STEM) != null ||
@@ -342,6 +347,7 @@ internal data class Receipt(
         .put("governance", governance?.let(::JSONObject))
         .put("recorded_at_ms", recordedAtMs).put("payment_draft_id", paymentDraftId)
         .put("collectible_edit_draft_id", collectibleEditDraftId)
+        .put("swap", swap?.let(::JSONObject))
         .put(if (action.batchPayment) "batch_accounting" else "payment_accounting", paymentAccounting?.encode())
         .put("submission_attempts", submissionAttempts.takeIf { it.isNotEmpty() }
             ?.let { JSONArray(it.map(ReceiptSubmissionAttempt::encode)) })
@@ -368,7 +374,8 @@ internal data class Receipt(
                 optJSONObject("governance")?.toString(), optLongOrNull("recorded_at_ms"), optString("payment_draft_id").ifEmpty { null },
                 (optJSONObject("payment_accounting") ?: optJSONObject("batch_accounting"))?.let(PaymentAccounting::decode),
                 optJSONArray("submission_attempts")?.objects()?.map(ReceiptSubmissionAttempt::read).orEmpty()
-                    .takeLast(RECEIPT_SUBMISSION_HISTORY_LIMIT), optString("collectible_edit_draft_id").ifEmpty { null })
+                    .takeLast(RECEIPT_SUBMISSION_HISTORY_LIMIT), optString("collectible_edit_draft_id").ifEmpty { null },
+                optJSONObject("swap")?.toString())
         }
     }
 }

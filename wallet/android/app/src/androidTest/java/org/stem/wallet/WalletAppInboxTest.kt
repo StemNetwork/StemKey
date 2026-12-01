@@ -108,7 +108,8 @@ class WalletAppInboxTest {
             assertEquals(legacy, disk.apps())
             assertArrayEquals(encrypted, journal.readBytes())
 
-            clickTag("wallet-tab-apps")
+            clickTag("wallet-tab-settings")
+            clickTag("wallet-open-apps")
             click("Website requests · 2")
             compose.onNodeWithText(received.title).assertIsDisplayed()
             compose.onNodeWithText(completed.title).assertIsDisplayed()

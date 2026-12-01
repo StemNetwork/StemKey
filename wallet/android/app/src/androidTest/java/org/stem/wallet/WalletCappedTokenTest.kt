@@ -34,7 +34,9 @@ class WalletCappedTokenTest {
         val raw = InstrumentationRegistry.getArguments().getString("stemCappedProfile").orEmpty()
         assumeTrue(raw.isNotBlank())
         val config = JSONObject(Base64.decode(raw, Base64.URL_SAFE).toString(Charsets.UTF_8))
-        check(config.getString("name") == "Stem token devnet" && config.getJSONObject("stem").getString("host") == "10.0.2.2")
+        val endpoint = config.getJSONObject("stem")
+        check(config.has("capped_token") && (endpoint.optString("host") == "10.0.2.2" ||
+            endpoint.optString("https_rpc").startsWith("https://")))
         val context = instrumentation.targetContext
         val root = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "capped-token").toFile()
         val app = isolatedApplication(context, root)
@@ -60,7 +62,8 @@ class WalletCappedTokenTest {
             await(model) { it.unlocked && !it.busy && it.stemBalance != null && (!withCkb || it.ckbBalance != null) }
             compose.onNodeWithTag("asset-create-action").performScrollTo().performClick()
             compose.onNodeWithText("Fungible token").assertIsSelected()
-            compose.onNodeWithText("Collectible").assertDoesNotExist()
+            if (config.has("collectible")) compose.onNodeWithText("Collectible").assertIsDisplayed()
+            else compose.onNodeWithText("Collectible").assertDoesNotExist()
             field("Name", "Studio Credits")
             field("Symbol", "STUDIO")
             field("Decimals", "0")
@@ -172,7 +175,7 @@ class WalletCappedTokenTest {
             compose.onNodeWithText("0 STUDIO").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Manage supply").performScrollTo().assertIsDisplayed()
             capture("supply")
-            click("Token", scroll = true)
+            click("Manage supply", scroll = true)
             click("View activity", scroll = true)
             val burnRow = "chain-STEM-${burned.id}"
             compose.waitUntil(20_000) {
@@ -225,6 +228,7 @@ class WalletCappedTokenTest {
             click("Type hash", scroll = true)
             compose.onNodeWithText(id).performScrollTo().assertIsDisplayed()
             click("Replace payment details")
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("wallet-field:Amount in STUDIO").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("wallet-field:Amount in STUDIO").assertTextContains("30")
             click("Review transaction")
             val transfer = submit(model, Action.STEM_BATCH)

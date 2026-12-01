@@ -46,7 +46,9 @@ class WalletCollectibleTest {
         val encoded = InstrumentationRegistry.getArguments().getString("stemCollectibleProfile").orEmpty()
         assumeTrue(encoded.isNotBlank())
         val profile = JSONObject(Base64.decode(encoded, Base64.URL_SAFE).toString(Charsets.UTF_8))
-        check(profile.getString("name") == "Stem collectible devnet" && profile.getJSONObject("stem").getString("host") == "10.0.2.2")
+        val endpoint = profile.getJSONObject("stem")
+        check(profile.has("collectible") && (endpoint.optString("host") == "10.0.2.2" ||
+            endpoint.optString("https_rpc").startsWith("https://")))
         val context = instrumentation.targetContext
         val directory = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "native-collectible").toFile()
         val app = isolatedApplication(context, directory)
@@ -95,7 +97,8 @@ class WalletCollectibleTest {
             click("Unlock")
             val withCkb = !profile.getJSONObject("ckb").getString("rpc").endsWith(":1")
             await(model) { it.unlocked && !it.busy && it.stemBalance != null && (!withCkb || it.ckbBalance != null) }
-            compose.runOnUiThread { model.review(Action.STEM, recipient, "25", "0.01") }
+            val funding = if (endpoint.has("https_rpc")) "7" else "25"
+            compose.runOnUiThread { model.review(Action.STEM, recipient, funding, "0.01") }
             submit(model, Action.STEM)
             click("Back")
 
@@ -146,7 +149,8 @@ class WalletCollectibleTest {
             click("Assets", scroll = true)
             compose.onNodeWithTag("asset-create-action").performScrollTo().performClick()
             compose.onNodeWithText("Collectible").assertIsSelected()
-            compose.onNodeWithText("Fungible token").assertDoesNotExist()
+            if (profile.has("capped_token")) compose.onNodeWithText("Fungible token").assertIsDisplayed()
+            else compose.onNodeWithText("Fungible token").assertDoesNotExist()
             compose.onNodeWithTag("wallet-collectible-editable").performScrollTo().assertIsOff()
             field("Name", "Paper Study")
             click("Review creation")
@@ -458,6 +462,7 @@ class WalletCollectibleTest {
             sendTo(creator)
             switch(0)
             open()
+            click("Manage collectible", scroll = true)
             waitFor(hasText("Burn collectible") and hasClickAction() and isEnabled())
             click("Burn collectible", scroll = true)
             click("Review burn")

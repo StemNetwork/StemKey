@@ -71,11 +71,10 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
     val pins = model.pinnedAssets(ShowcaseKind.CAPPED_TOKEN)
     val pinned = id in pins
     val locale = walletLocale()
-    val manageScroll = key(id) { rememberScrollState() }
     val detailScroll = key(id) { rememberScrollState() }
     fun edit(next: CappedOperation?) {
         operation = next
-        fullScreenTask(next != null || managing)
+        fullScreenTask(next != null)
     }
     fun leave() {
         model.dismissError()
@@ -88,7 +87,6 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
             }
             receiving -> { receiving = false; fullScreenTask(false) }
             operation != null -> edit(null)
-            managing -> { managing = false; fullScreenTask(false) }
             initialId != null -> back()
             id != null -> id = null
             else -> back()
@@ -109,7 +107,7 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
         }
     }
     when {
-        (initialId != null || managing) && chosen == null -> AssetLookupPage(modifier,
+        initialId != null && chosen == null -> AssetLookupPage(modifier,
             pending = available && !inventory.loaded && !inventory.failed, failed = inventory.failed, retry = { retry++ }, back = ::leave)
         activity && chosen != null -> key(chosen.id) {
             val scope = ActivityAsset.capped(chosen)
@@ -127,38 +125,6 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
         draft == CappedOperation.CREATE || (draft != null && chosen != null) -> key(flowRevision, draft, id) {
             CappedEditor(model, modifier, draft, chosen, back = ::leave)
         }
-        managing && chosen?.controlled == true -> Page(modifier.testTag("wallet-capped-supply"), scrollState = manageScroll) {
-            AssetDetailHeading(stringResource(R.string.capped_manage), "${chosen.name} · ${chosen.symbol}",
-                stringResource(R.string.capped_back_token), inPane = false, ::leave, model, browse,
-                AssetBrowseSelection(ShowcaseKind.CAPPED_TOKEN, chosen.id))
-            Text(stringResource(R.string.capped_manage_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            CappedSupplyFacts(chosen)
-            ReviewRow(stringResource(R.string.capped_mint_allowance), chosen.format(chosen.mintAllowance, locale))
-            val checkBurn = chosen.balance != "0" && controllerPending == null
-            val availability = rememberAssetSendAvailability(model, RecipientChain.STEM, PaymentAsset(PaymentAssetKind.CAPPED, chosen.id), checkBurn,
-                refreshRevision = browse.refreshRevision)
-            if (checkBurn) AssetSendAvailabilityLine(availability, chosen.symbol, enabled = !model.busy,
-                amountLabel = R.string.capped_burn_available)
-            if (inventory.failed || cache.refreshingAfterWrite && controllerPending == null) {
-                AssetInventoryUpdateLine(inventory.failed, !model.busy) { retry++ }
-            }
-            if (controllerPending != null) WalletTextButton(onClick = { openSupplyReceipt(controllerPending.id) },
-                enabled = !model.busy, icon = R.drawable.stemkey_ic_clock) { Text(stringResource(R.string.capped_supply_pending)) }
-            val canManage = !model.busy && !cache.refreshingAfterWrite && !browse.refreshing && !inventory.failed &&
-                controllerPending == null
-            val mint = stringResource(R.string.capped_mint)
-            val burn = stringResource(R.string.capped_burn)
-            WalletActionPair(mint, burn, withIcons = true, first = { width ->
-                WalletPrimaryButton(mint, { edit(CappedOperation.MINT) }, width, enabled = chosen.mintAllowance != "0" && canManage,
-                    icon = R.drawable.stemkey_ic_plus)
-            }, second = { width ->
-                WalletDestructiveButton({ edit(CappedOperation.BURN) }, width, enabled = availability.canSend && canManage,
-                    icon = R.drawable.stemkey_ic_trash) { Text(burn) }
-            })
-            Text(stringResource(R.string.capped_burn_notice), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            CappedTokenIdentity(chosen, model.explorers())
-        }
         chosen != null -> Page(modifier.testTag("wallet-capped-detail"), compact = inPane,
             scrollState = detailScroll) {
             AssetDetailHeading(chosen.name, "${chosen.symbol} · Stem",
@@ -170,7 +136,7 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
                 refreshRevision = browse.refreshRevision)
             ReviewRow(stringResource(R.string.capped_balance), chosen.format(chosen.balance, locale), emphasized = true,
                 modifier = Modifier.testTag("wallet-capped-held"))
-            if (held) AssetSendAvailabilityLine(availability, chosen.symbol, enabled = !model.busy)
+            if (held && !managing) AssetSendAvailabilityLine(availability, chosen.symbol, enabled = !model.busy)
             val sendLabel = stringResource(R.string.send)
             val receiveLabel = stringResource(R.string.receive)
             WalletActionPair(sendLabel, receiveLabel, withIcons = true, first = { width ->
@@ -180,11 +146,33 @@ internal fun CappedTokensScreen(model: WalletModel, modifier: Modifier, initialI
                 WalletSecondaryButton({ receiving = true; fullScreenTask(true) }, width, enabled = !model.busy,
                     icon = R.drawable.stemkey_ic_arrow_down_left) { Text(receiveLabel) }
             })
-            if (chosen.controlled) {
-                PreferenceRow(stringResource(R.string.capped_manage), enabled = !model.busy,
-                    icon = R.drawable.stemkey_ic_gear_six, tag = "wallet-capped-manage") {
-                    managing = true
-                    fullScreenTask(true)
+            if (chosen.controlled) DetailsDisclosure(stringResource(R.string.capped_manage),
+                expanded = managing, onExpandedChange = { managing = it }) {
+                Column(Modifier.testTag("wallet-capped-supply"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CappedSupplyFacts(chosen)
+                    ReviewRow(stringResource(R.string.capped_mint_allowance), chosen.format(chosen.mintAllowance, locale))
+                    val checkBurn = chosen.balance != "0" && controllerPending == null
+                    val burnAvailable = availability.canSend && checkBurn
+                    if (checkBurn) AssetSendAvailabilityLine(availability, chosen.symbol, enabled = !model.busy,
+                        amountLabel = R.string.capped_burn_available)
+                    if (inventory.failed || cache.refreshingAfterWrite && controllerPending == null) {
+                        AssetInventoryUpdateLine(inventory.failed, !model.busy) { retry++ }
+                    }
+                    if (controllerPending != null) WalletTextButton(onClick = { openSupplyReceipt(controllerPending.id) },
+                        enabled = !model.busy, icon = R.drawable.stemkey_ic_clock) { Text(stringResource(R.string.capped_supply_pending)) }
+                    val canManage = !model.busy && !cache.refreshingAfterWrite && !browse.refreshing && !inventory.failed &&
+                        controllerPending == null
+                    val mint = stringResource(R.string.capped_mint)
+                    val burn = stringResource(R.string.capped_burn)
+                    WalletActionPair(mint, burn, withIcons = true, first = { width ->
+                        WalletPrimaryButton(mint, { edit(CappedOperation.MINT) }, width, enabled = chosen.mintAllowance != "0" && canManage,
+                            icon = R.drawable.stemkey_ic_plus)
+                    }, second = { width ->
+                        WalletDestructiveButton({ edit(CappedOperation.BURN) }, width, enabled = burnAvailable && canManage,
+                            icon = R.drawable.stemkey_ic_trash) { Text(burn) }
+                    })
+                    Text(stringResource(R.string.capped_burn_notice), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else CappedSupplyFacts(chosen)
             CappedTokenIdentity(chosen, model.explorers(), browseMetadata = true)

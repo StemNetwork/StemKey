@@ -54,6 +54,8 @@ private val walletDraftJournal = Mutex()
 private val walletDraftStorageScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 internal class WalletModel(application: Application) : AndroidViewModel(application) {
+    init { CkbLightRuntime.attach(application) }
+
     private val explorerPreferences = ExplorerPreferences(application)
     private val displaySettings = application.getSharedPreferences("wallet_display", Application.MODE_PRIVATE)
     var appearance by mutableStateOf(WalletAppearance.fromPreference(displaySettings.getString("appearance", null)))
@@ -157,6 +159,8 @@ internal class WalletModel(application: Application) : AndroidViewModel(applicat
     var stemHead by mutableStateOf<Long?>(null)
         private set
     private var ckbWatchStatus by mutableStateOf<String?>(null)
+    var ckbLightProgress by mutableStateOf<Pair<String, String>?>(null)
+        private set
     private var ckbBalanceStatus by mutableStateOf<String?>(null)
     val ckbStatus get() = ckbWatchStatus ?: ckbBalanceStatus
     private var stemWatchStatus by mutableStateOf<String?>(null)
@@ -1370,6 +1374,7 @@ internal class WalletModel(application: Application) : AndroidViewModel(applicat
         stemBalance = null
         stemHead = null
         ckbWatchStatus = null
+        ckbLightProgress = null
         ckbBalanceStatus = null
         stemWatchStatus = null
         stemBalanceStatus = null
@@ -3345,9 +3350,13 @@ internal class WalletModel(application: Application) : AndroidViewModel(applicat
         plan = reviewed.copy(paymentDraftId = paymentDraftId, collectibleEditDraftId = collectibleEditDraftId)
     }
 
-    suspend fun cappedTokens(): List<CappedToken> {
+    suspend fun cappedTokens(): List<CappedToken> = cappedTokens(null)
+
+    suspend fun cappedTokens(address: String?): List<CappedToken> {
         val ledgers = signingLedgers()
-        val result = withContext(Dispatchers.IO) { ledgers.cappedTokens() }
+        val result = withContext(Dispatchers.IO) {
+            if (address == null) ledgers.cappedTokens() else ledgers.cappedTokensAt(address)
+        }
         check(unlocked && integration === ledgers) { "Wallet, account or network changed." }
         return result
     }
@@ -3358,6 +3367,30 @@ internal class WalletModel(application: Application) : AndroidViewModel(applicat
         val reviewed = withContext(Dispatchers.IO) { ledgers.cappedPlan(form, history) }
         check(unlocked && integration === ledgers) { "Wallet, account or network changed during review." }
         plan = reviewed
+    }
+
+    fun reviewSwap(form: TokenSwapForm) = perform {
+        val ledgers = signingLedgers()
+        val history = networkReceipts()
+        val reviewed = withContext(Dispatchers.IO) { ledgers.swapPlan(form, history) }
+        check(unlocked && integration === ledgers) { "Wallet, account or network changed during review." }
+        plan = reviewed
+    }
+
+    suspend fun swapOfferLive(point: JSONObject): Boolean {
+        val ledgers = signingLedgers()
+        return withContext(Dispatchers.IO) { ledgers.swapOfferLive(point) }
+    }
+
+    suspend fun signSwapOffer(id: String): String {
+        val ledgers = signingLedgers()
+        val receipt = receipt(id) ?: error("Token offer is unavailable")
+        val bytes = secret?.copyOf() ?: error("Wallet is locked")
+        val document = try {
+            withContext(Dispatchers.IO) { ledgers.signSwapOffer(receipt, bytes) }
+        } finally { bytes.fill(0) }
+        check(unlocked && integration === ledgers) { "Wallet, account or network changed." }
+        return document.toString()
     }
 
     fun reviewMarket(action: Action, market: MarketRoute, trade: JSONObject, fee: String) = perform {
@@ -4021,9 +4054,16 @@ internal class WalletModel(application: Application) : AndroidViewModel(applicat
                     ckbReceiptWake.trySend(Unit)
                 }
                 ckbWatchStatus = null
+                ckbLightProgress = null
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (progress: CkbLightSyncing) {
+                if (integration === ledgers) {
+                    ckbLightProgress = progress.processed to progress.tip
+                    ckbWatchStatus = null
+                }
             } catch (failure: Exception) {
+                ckbLightProgress = null
                 ckbWatchStatus = failure.message?.take(110)
             }
             delay(5500)
