@@ -4170,6 +4170,30 @@ class WalletDevnetTest {
     }
 
     @Test
+    fun hostedProfileLoadsCkbActivity() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val encoded = arguments.getString("stemCkbHistoryProfile")
+        assumeTrue(!encoded.isNullOrBlank())
+        val profile = JSONObject(Base64.decode(checkNotNull(encoded), Base64.URL_SAFE).toString(Charsets.UTF_8))
+        timeout = 90_000L
+        model = compose.runOnUiThread { ViewModelProvider(compose.activity)[WalletModel::class.java] }
+        restoreAndConnect(profile)
+        await("CKB and Stem balances loaded") {
+            it.ckbBalance != null && it.stemBalance != null && it.ckbStatus == null && it.stemStatus == null
+        }
+        val rows = kotlinx.coroutines.runBlocking {
+            model.loadActivity(ActivityChain.CKB, false, null)
+        }.rows()
+        val interrupted = arguments.getString("stemCkbUnknownHistoryTx")
+        if (interrupted == null) {
+            assertTrue(rows.any { it.effect.change != null })
+        } else {
+            assertTrue(rows.any { it.effect.id == interrupted && it.effect.change == null })
+            assertTrue(rows.any { it.effect.id != interrupted && it.effect.received != null })
+        }
+    }
+
+    @Test
     fun dualNetworkPaymentsAndBridgeRoundTripThroughTheAndroidWallet() {
         val arguments = InstrumentationRegistry.getArguments()
         val application = instrumentation.targetContext

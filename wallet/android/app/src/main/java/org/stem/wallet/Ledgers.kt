@@ -5,8 +5,15 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
+import java.io.IOException
 import java.math.BigInteger
+import java.net.HttpURLConnection
+import java.net.URI
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+private class CkbRpcInterrupted(method: String, cause: IOException) :
+    IOException("CKB RPC connection interrupted during $method", cause)
 
 internal data class BridgeToken(val id: String, val symbol: String, val decimals: Int,
     val l1Type: JSONObject, val wrappedTypeHash: String, val wrappedDep: JSONObject, val wrappedCode: String, val vaultType: JSONObject) {
@@ -200,17 +207,27 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
     private fun rpc(method: String, vararg args: Any): Any {
         val url = requireNotNull(ckbRpcUrl(ckb.getString("rpc"), allowHttp = true)) { "Invalid CKB RPC URL" }
         require(BuildConfig.DEBUG || url.scheme == "https") { "CKB RPC requires HTTPS" }
+        val request = JSONObject().put("jsonrpc", "2.0").put("id", 1)
+            .put("method", method).put("params", JSONArray(args.toList())).toString().toByteArray()
+        try {
+            return ckbExchange(url, method, request, retry = false)
+        } catch (failure: CkbRpcInterrupted) {
+            if (!method.startsWith("get_")) throw failure
+            return ckbExchange(url, method, request, retry = true)
+        }
+    }
+
+    private fun ckbExchange(url: URI, method: String, request: ByteArray, retry: Boolean): Any {
         val socket = url.toURL().openConnection() as HttpURLConnection
         try {
             socket.instanceFollowRedirects = false
             socket.connectTimeout = 8000
-            socket.readTimeout = 12000
+            socket.readTimeout = if (method == "get_transaction") 25000 else 12000
             socket.requestMethod = "POST"
             socket.doOutput = true
             socket.setRequestProperty("Content-Type", "application/json")
-            val request = JSONObject().put("jsonrpc", "2.0").put("id", 1)
-                .put("method", method).put("params", JSONArray(args.toList()))
-            socket.outputStream.use { it.write(request.toString().toByteArray()) }
+            if (retry) socket.setRequestProperty("Connection", "close")
+            socket.outputStream.use { it.write(request) }
             check(socket.responseCode in 200..299) { "CKB RPC HTTP ${socket.responseCode}" }
             val raw = socket.inputStream.use { input ->
                 val sink = java.io.ByteArrayOutputStream()
@@ -227,6 +244,9 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
             check(reply.optInt("id") == 1) { "Invalid CKB RPC response ID" }
             reply.optJSONObject("error")?.let { error(it.optString("message", "CKB RPC failed")) }
             return reply.get("result")
+        } catch (failure: IOException) {
+            if (failure is SSLHandshakeException || failure is SSLPeerUnverifiedException) throw failure
+            throw CkbRpcInterrupted(method, failure)
         } finally {
             socket.disconnect()
         }
@@ -701,7 +721,12 @@ internal class Ledgers(val profile: JSONObject, private val account: JSONObject?
         val transactions = mutableMapOf<String, JSONObject?>()
         fun transaction(hash: String): JSONObject? {
             if (!transactions.containsKey(hash)) {
-                val reply = ckbTransaction(hash)
+                val reply = try {
+                    ckbTransaction(hash)
+                } catch (_: CkbRpcInterrupted) {
+                    // The indexer can still identify the row while its amounts are unavailable.
+                    null
+                }
                 reply?.optJSONObject("transaction")?.let { body ->
                     check(NativeWallet.run("ckb_transaction_hash", body).toString().equals(hash, true)) { "CKB activity transaction ID differs" }
                 }
