@@ -2,6 +2,8 @@ package org.stem.wallet
 
 import android.util.Base64
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -84,15 +86,33 @@ class WalletHostedAssetTest {
                 assertTrue(title.held && title.controls)
                 val assets = runBlocking { model.cappedTokens() }
                 assertTrue(assets.any { it.symbol == "BETA" && it.balance == "40" })
-                if (InstrumentationRegistry.getArguments().getString("stemCaptureHosted") == "1") {
+                fun capture(file: String) {
+                    if (InstrumentationRegistry.getArguments().getString("stemCaptureHosted") != "1") return
                     compose.runOnUiThread { compose.activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
                     compose.waitForIdle()
                     android.os.SystemClock.sleep(200)
                     val image = instrumentation.uiAutomation.takeScreenshot()
-                    java.io.File(instrumentation.targetContext.cacheDir, "stemkey-assets.png").outputStream().use {
-                        image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-                    }
+                    try {
+                        java.io.File(instrumentation.targetContext.cacheDir, file).outputStream().use {
+                            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    } finally { image.recycle() }
                 }
+                val networkName = profile.getString("name")
+                compose.onNodeWithTag("wallet-account-toolbar").assertIsDisplayed()
+                compose.onNodeWithTag("wallet-account-picker").assertTextContains("Exchange maker")
+                compose.onNodeWithText("StemKey").assertDoesNotExist()
+                compose.onNodeWithText(networkName).assertDoesNotExist()
+                capture("stemkey-assets.png")
+                compose.onNodeWithTag("wallet-network-menu").performClick()
+                compose.onNodeWithTag("wallet-network-sheet").assertIsDisplayed()
+                compose.onNodeWithText(networkName).assertIsDisplayed()
+                capture("stemkey-network-sheet.png")
+                compose.onNodeWithTag("wallet-network-sheet-settings").performClick()
+                compose.onNodeWithTag("wallet-network-settings").assertIsDisplayed()
+                compose.navigateUp("Assets")
+                compose.onNodeWithTag("wallet-network-sheet").assertDoesNotExist()
+                compose.onNodeWithTag("wallet-account-picker").assertTextContains("Exchange maker")
                 compose.onNodeWithTag("wallet-tab-settings").performClick()
                 compose.onNodeWithTag("wallet-open-spaces").performScrollTo().performClick()
                 compose.navigateUp("More")

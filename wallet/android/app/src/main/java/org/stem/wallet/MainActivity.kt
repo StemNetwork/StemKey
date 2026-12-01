@@ -885,7 +885,6 @@ private fun WalletSession(model: WalletModel) {
                                 networkSettingsReturn = View.ASSETS
                                 openNetworkSettings()
                             }, stake = { route = View.STAKE }, markets = { route = View.MARKETS },
-                            openAccounts = { openAccountPicker() },
                             library = { searching, changeSearch ->
                                 AssetLibrary(model, assetCache, expandedAsset, searching, changeSearch, closeDetail = {
                                     assetDetailScope = null
@@ -913,8 +912,7 @@ private fun WalletSession(model: WalletModel) {
                                         receiveCkb = true
                                         receiveCkbTokenId = it
                                         route = View.RECEIVE
-                                    },
-                                    splitHeading = { refresh -> AssetsHeading(model, { openAccountPicker() }, refresh) })
+                                    })
                             },
                             manageCells = { chain ->
                                 model.dismissError()
@@ -984,18 +982,16 @@ private fun WalletSession(model: WalletModel) {
                     }
                 }
 
-                val receivePage = model.plan == null && current == null &&
-                    (route == View.RECEIVE || (route == View.TOKEN_RECEIVE && detailToken != null))
                 val browserVisible = route == View.APP_SITE && appSite != null && messageLink == null &&
                     model.plan == null && current == null
-                if (messageLink != null ||
-                    (!browserVisible && !receivePage &&
-                        (model.plan?.let { it.payment == null } ?: (current?.hasPaymentDetails != true || twoPaneActivity)))) {
-                    val activityAccounts = showingActivity && messageLink == null && model.plan == null
-                    Header(model.profile?.optString("name").orEmpty(), networkStatus, !model.busy && messageLink == null,
-                        compact = wide, settings = ::openNetworkSettings,
-                        accountName = model.accounts.selected.displayName().takeIf { activityAccounts },
-                        openAccounts = if (activityAccounts) ({ openAccountPicker(fromActivity = true) }) else null)
+                if (messageLink == null && model.plan == null && (current == null || twoPaneActivity) &&
+                    (route == View.ASSETS || expandedAsset != null || showingActivity)) {
+                    WalletToolbar(model.accounts.selected.displayName(), model.profile?.optString("name").orEmpty(),
+                        networkStatus, !model.busy, wide,
+                        accounts = { openAccountPicker(fromActivity = showingActivity) }, networkSettings = {
+                            networkSettingsReturn = route
+                            openNetworkSettings()
+                        })
                 }
                 if (messageLink == null && model.pendingPaymentLink != null && model.plan == null && current == null &&
                     !accountPicker && requestNetworkLink == null) {
@@ -1372,7 +1368,10 @@ private fun WalletSession(model: WalletModel) {
                             NetworkSettingsScreen(model, width, back = ::closeNetworkSettings, explorers = { route = View.EXPLORERS },
                                 backLabel = when {
                                     requestNetworkLink != null -> stringResource(R.string.payment_request)
-                                    networkSettingsReturn == View.ASSETS -> stringResource(R.string.back_assets)
+                                    networkSettingsReturn in setOf(View.ACTIVITY, View.ACTIVITY_DETAIL, View.ASSET_ACTIVITY, View.PENDING_ACTIVITY) ->
+                                        stringResource(R.string.back_activity)
+                                    networkSettingsReturn in setOf(View.ASSETS, View.TOKEN_DETAIL, View.CAPPED_TOKENS, View.NATIVE_COLLECTIBLES, View.SPORES) ->
+                                        stringResource(R.string.back_assets)
                                     else -> null
                                 })
                         }
@@ -1687,14 +1686,11 @@ private fun WatchedWallet(model: WalletModel, session: WatchSession, showWallets
     }
     WalletNavigationLayout(Modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("read-only-wallet"),
         expanded, if (activityRoute) View.ACTIVITY else route, tabs, ::selectTab) {
-        if (route != View.RECEIVE) Row(Modifier.fillMaxWidth().heightIn(min = if (expanded) 48.dp else 64.dp).padding(horizontal = PageGutter),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WalletBrandMark(if (expanded) 24.dp else 32.dp)
-            Text(stringResource(R.string.read_only), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
-            WalletTextButton(onClick = { openAccounts(activityRoute) }, enabled = !model.busy,
-                modifier = Modifier.widthIn(max = 212.dp).testTag("wallet-account-picker")) {
-                Text(entry.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                WalletGlyph(R.drawable.stemkey_ic_caret_down, 16.dp, Modifier.padding(start = 8.dp))
+        if (route == View.ASSETS || activityRoute) {
+            AccountToolbarLayout(expanded) {
+                ToolbarAccount(entry.name, !model.busy, Modifier.weight(1f)) { openAccounts(activityRoute) }
+                Text(stringResource(R.string.read_only), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().walletPageEntrance(route.entranceKey().takeIf { artworkContent == null }),
@@ -1764,49 +1760,77 @@ private fun WalletWordmark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Header(network: String, status: NetworkStatus, enabled: Boolean, compact: Boolean, settings: () -> Unit,
-    accountName: String? = null, openAccounts: (() -> Unit)? = null) {
-    val description = stringResource(status.label)
-    val colors = MaterialTheme.colorScheme
-    val indicator = when (status) {
-        NetworkStatus.OFFLINE -> colors.onSurfaceVariant
-        NetworkStatus.CONNECTING -> colors.primary
-        NetworkStatus.CONNECTED -> colors.tertiary
-        NetworkStatus.NEEDS_ATTENTION -> colors.error
+private fun AccountToolbarLayout(wide: Boolean, content: @Composable RowScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(Modifier.widthIn(max = if (wide) 1360.dp else 720.dp).fillMaxWidth()
+            .padding(horizontal = PageGutter).heightIn(min = 48.dp).testTag("wallet-account-toolbar"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = PageGutter),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val markSize = if (compact) 24.dp else 32.dp
-        val titleStyle = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
-        if (openAccounts != null && accountName != null) {
-            val choose = stringResource(R.string.choose_account)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                Row(Modifier.heightIn(min = 48.dp).testTag("wallet-account-picker").clip(ControlShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = choose, onClick = openAccounts)
-                    .padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WalletBrandMark(markSize)
-                    Text(accountName, Modifier.weight(1f, fill = false), style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    WalletGlyph(R.drawable.stemkey_ic_caret_down, 16.dp, color = colors.primary)
+}
+
+@Composable
+private fun ToolbarAccount(name: String, enabled: Boolean, modifier: Modifier, open: () -> Unit) {
+    val label = stringResource(R.string.choose_account)
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.heightIn(min = 48.dp).testTag("wallet-account-picker").clip(ControlShape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = open)
+            .padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            WalletGlyph(R.drawable.stemkey_ic_caret_down, 16.dp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WalletToolbar(accountName: String, network: String, status: NetworkStatus, enabled: Boolean, wide: Boolean,
+    accounts: () -> Unit, networkSettings: () -> Unit) {
+    var networkOpen by rememberSaveable { mutableStateOf(false) }
+    val description = stringResource(status.label)
+    val networkLabel = stringResource(R.string.network)
+    AccountToolbarLayout(wide) {
+        ToolbarAccount(accountName, enabled, Modifier.weight(1f), accounts)
+        WalletTextButton(onClick = { networkOpen = true }, enabled = enabled,
+            modifier = Modifier.testTag("wallet-network-menu").semantics { stateDescription = description },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
+            NetworkIndicator(status)
+            Text(networkLabel, Modifier.padding(horizontal = 5.dp), maxLines = 1)
+            WalletGlyph(R.drawable.stemkey_ic_caret_down, 14.dp)
+        }
+    }
+    if (networkOpen) {
+        ModalBottomSheet(onDismissRequest = { networkOpen = false },
+            modifier = Modifier.testTag("wallet-network-sheet"), containerColor = MaterialTheme.colorScheme.surface,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Heading(networkLabel, compact = true)
+                if (network.isNotBlank()) Text(network, style = MaterialTheme.typography.bodyLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NetworkIndicator(status)
+                    Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                PreferenceRow(stringResource(if (status == NetworkStatus.OFFLINE) R.string.connect_networks else R.string.network_settings),
+                    enabled = enabled, tag = "wallet-network-sheet-settings", icon = R.drawable.stemkey_ic_gear_six) {
+                    networkOpen = false
+                    networkSettings()
                 }
             }
-        } else {
-            WalletBrandMark(28.dp)
-            WalletWordmark(Modifier.weight(1f))
         }
-        Row(Modifier.widthIn(max = if (compact) 210.dp else 156.dp).heightIn(min = 48.dp).clip(ControlShape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.network_settings), onClick = settings)
-            .semantics { stateDescription = description }.padding(horizontal = 11.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            when (status) {
-                NetworkStatus.CONNECTED -> Box(Modifier.size(6.dp).background(indicator, CircleShape))
-                NetworkStatus.CONNECTING -> WalletGlyph(R.drawable.stemkey_ic_spinner_gap, 16.dp, color = indicator)
-                NetworkStatus.NEEDS_ATTENTION -> WalletGlyph(R.drawable.stemkey_ic_warning, 16.dp, color = indicator)
-                NetworkStatus.OFFLINE -> WalletGlyph(R.drawable.stemkey_ic_wifi_slash, 16.dp, color = indicator)
-            }
-            Text(network.ifBlank { stringResource(R.string.offline) }, color = colors.onSurfaceVariant, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-        }
+    }
+}
+
+@Composable
+private fun NetworkIndicator(status: NetworkStatus) {
+    val colors = MaterialTheme.colorScheme
+    when (status) {
+        NetworkStatus.CONNECTED -> Box(Modifier.size(7.dp).background(colors.tertiary, CircleShape))
+        NetworkStatus.CONNECTING -> WalletGlyph(R.drawable.stemkey_ic_spinner_gap, 16.dp, color = colors.primary)
+        NetworkStatus.NEEDS_ATTENTION -> WalletGlyph(R.drawable.stemkey_ic_warning, 16.dp, color = colors.error)
+        NetworkStatus.OFFLINE -> WalletGlyph(R.drawable.stemkey_ic_wifi_slash, 16.dp, color = colors.onSurfaceVariant)
     }
 }
 
@@ -2160,23 +2184,8 @@ private fun Gate(model: WalletModel) {
 private enum class AssetAction { SEND, RECEIVE }
 
 @Composable
-private fun AssetsHeading(model: WalletModel, openAccounts: () -> Unit, refresh: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { Heading(stringResource(R.string.assets), compact = true) }
-        refresh?.invoke()
-        WalletTextButton(openAccounts, Modifier.widthIn(max = if (refresh == null) 200.dp else 132.dp)
-            .heightIn(min = 48.dp).testTag("wallet-account-picker"),
-            enabled = !model.busy) {
-            Text(model.accounts.selected.displayName(), Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            WalletGlyph(R.drawable.stemkey_ic_caret_down, 16.dp, Modifier.padding(start = 8.dp))
-        }
-    }
-}
-
-@Composable
 private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boolean, send: (Action) -> Unit, receive: (Boolean) -> Unit,
-    setup: () -> Unit, stake: () -> Unit, markets: () -> Unit, openAccounts: () -> Unit,
+    setup: () -> Unit, stake: () -> Unit, markets: () -> Unit,
     library: @Composable (Boolean, (Boolean) -> Unit) -> Unit, manageCells: (RecipientChain?) -> Unit,
     bridge: () -> Unit, pendingActivity: () -> Unit, backups: () -> Unit, drafts: () -> Unit) {
     var details by rememberSaveable(model.profile, model.accounts.selectedIndex) { mutableStateOf<RecipientChain?>(null) }
@@ -2200,7 +2209,6 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
         else -> overviewScroll
     }
     Page(modifier, compact = browsingDetail, scrollState = scroll) {
-        if (!browsingDetail) AssetsHeading(model, openAccounts)
         if (overview) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.asset_balances), color = colors.onSurfaceVariant,

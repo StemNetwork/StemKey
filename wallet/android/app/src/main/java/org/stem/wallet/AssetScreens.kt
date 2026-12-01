@@ -220,8 +220,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
     openToken: (BridgeToken) -> Unit, openSpore: (SporeRoute) -> Unit,
     cappedTokens: (String?) -> Unit, nativeCollectibles: (String?) -> Unit, create: (AssetCreationKind) -> Unit, swap: () -> Unit,
     createdKind: AssetCreationKind?, consumeCreated: () -> Unit, recentCreationReceipt: String?, consumeCreationReceipt: () -> Unit,
-    openCkbTypeActivity: (ActivityAsset) -> Unit, sendCkbToken: (String) -> Unit, receiveCkbToken: (String) -> Unit,
-    splitHeading: @Composable (@Composable () -> Unit) -> Unit) {
+    openCkbTypeActivity: (ActivityAsset) -> Unit, sendCkbToken: (String) -> Unit, receiveCkbToken: (String) -> Unit) {
     var collectibles by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
@@ -338,10 +337,10 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         }
     }
     Column(Modifier.fillMaxWidth().testTag("wallet-asset-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (selection == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Heading(stringResource(R.string.tokens_collectibles), compact = true) }
             refreshAction()
-        } else splitHeading(refreshAction)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             LibraryChip(stringResource(R.string.asset_library_tokens), "tokens", !collectibles) { chooseType(false) }
             LibraryChip(stringResource(R.string.asset_library_collectibles), "collectibles", collectibles) { chooseType(true) }
