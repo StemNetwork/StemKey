@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -357,10 +358,17 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         }
     }
     Column(Modifier.fillMaxWidth().testTag("wallet-asset-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val tokensLabel = stringResource(R.string.asset_library_tokens)
+        val collectiblesLabel = stringResource(R.string.asset_library_collectibles)
+        val typography = MaterialTheme.typography
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val tokensWidth = with(density) { measurer.measure(tokensLabel, typography.titleSmall).size.width.toDp() + 12.dp }
+        val collectiblesWidth = with(density) { measurer.measure(collectiblesLabel, typography.titleSmall).size.width.toDp() + 12.dp }
         val categories: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().selectableGroup()) {
-                LibraryTab(stringResource(R.string.asset_library_tokens), "tokens", !collectibles, Modifier.weight(1f)) { chooseType(false) }
-                LibraryTab(stringResource(R.string.asset_library_collectibles), "collectibles", collectibles, Modifier.weight(1f)) { chooseType(true) }
+                LibraryTab(tokensLabel, "tokens", !collectibles, Modifier.weight(tokensWidth.value)) { chooseType(false) }
+                LibraryTab(collectiblesLabel, "collectibles", collectibles, Modifier.weight(collectiblesWidth.value)) { chooseType(true) }
             }
         }
         val controls: @Composable () -> Unit = {
@@ -416,7 +424,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         }
         Column {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 290.dp || LocalDensity.current.fontScale > 1.4f) {
+                if (maxWidth < tokensWidth + collectiblesWidth + ControlHeight * 2) {
                     Column(horizontalAlignment = Alignment.End) { categories(); controls() }
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { categories() }
