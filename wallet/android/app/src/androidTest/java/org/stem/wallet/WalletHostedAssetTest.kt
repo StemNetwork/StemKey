@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,7 +56,8 @@ class WalletHostedAssetTest {
             compose.openAssetOptions()
             compose.onNodeWithTag("asset-create-action").assertTextContains("Create token")
             compose.onNodeWithTag("asset-refresh-action").assertExists()
-            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("asset-create-action").performClick()
+            compose.navigateUp("Assets")
             compose.onNodeWithTag("wallet-open-swap").performScrollTo().performClick()
             compose.onNodeWithText("Accept offer").assertExists()
             compose.onNodeWithText("Post offer").assertExists()
@@ -103,6 +105,21 @@ class WalletHostedAssetTest {
                         }
                     } finally { image.recycle() }
                 }
+                fun assertSingleRow(parent: String, vararg controls: String) {
+                    val row = compose.onNodeWithTag(parent).performScrollTo().getUnclippedBoundsInRoot()
+                    val buttons = controls.map { compose.onNodeWithTag(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+                    for ((tag, button) in controls.zip(buttons)) {
+                        val width = (button.right - button.left).value
+                        val height = (button.bottom - button.top).value
+                        assertTrue("$tag touch target is ${width} × ${height} dp", width >= 47.9f && height >= 47.9f)
+                        assertTrue("$tag is outside $parent", button.left >= row.left && button.right <= row.right)
+                        assertEquals("$tag is on another line", (row.top + row.bottom).value / 2,
+                            (button.top + button.bottom).value / 2, 1f)
+                    }
+                    assertTrue(buttons.zipWithNext().all { (first, second) -> first.right <= second.left })
+                }
+                assertSingleRow("asset-home-actions", "wallet-send", "wallet-receive", "wallet-open-swap")
+                assertSingleRow("asset-library-controls", "asset-filter-tokens", "asset-filter-collectibles", "asset-search-toggle", "asset-options")
                 val networkName = profile.getString("name")
                 compose.onNodeWithTag("wallet-account-toolbar").assertIsDisplayed()
                 compose.onNodeWithTag("wallet-account-picker").assertTextContains("Exchange maker")
@@ -113,7 +130,8 @@ class WalletHostedAssetTest {
                 capture("stemkey-assets.png")
                 compose.openAssetOptions()
                 capture("stemkey-asset-options.png")
-                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.onNodeWithTag("asset-create-action").performClick()
+                compose.navigateUp("Assets")
                 compose.onNodeWithTag("wallet-network-menu").performClick()
                 compose.onNodeWithTag("wallet-network-sheet").assertIsDisplayed()
                 compose.onNodeWithText(networkName).assertIsDisplayed()

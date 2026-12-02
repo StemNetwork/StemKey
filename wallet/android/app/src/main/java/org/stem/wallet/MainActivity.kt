@@ -2282,7 +2282,8 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
                 }
                 HorizontalDivider(color = colors.outlineVariant)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().testTag("asset-home-actions"), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 AssetHomeAction(stringResource(R.string.send), R.drawable.stemkey_ic_arrow_up_right,
                     Modifier.weight(1f).testTag("wallet-send"), available && hasSendBalance, send)
                 AssetHomeAction(stringResource(R.string.receive), R.drawable.stemkey_ic_arrow_down_left,
@@ -2352,10 +2353,14 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
 
 @Composable
 private fun AssetHomeAction(label: String, icon: Int, modifier: Modifier, enabled: Boolean, action: () -> Unit) {
-    WalletTextButton(action, modifier, enabled, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            WalletGlyph(icon, 21.dp)
-            Text(label, textAlign = TextAlign.Center)
+    val colors = MaterialTheme.colorScheme
+    WalletTextButton(action, modifier, enabled, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(38.dp).background(colors.surfaceVariant, ControlShape), contentAlignment = Alignment.Center) {
+                WalletGlyph(icon, 20.dp)
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }

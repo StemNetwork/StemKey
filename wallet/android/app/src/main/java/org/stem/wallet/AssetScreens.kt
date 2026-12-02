@@ -14,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,9 +32,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -360,19 +364,18 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
     Column(Modifier.fillMaxWidth().testTag("wallet-asset-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val tokensLabel = stringResource(R.string.asset_library_tokens)
         val collectiblesLabel = stringResource(R.string.asset_library_collectibles)
-        val typography = MaterialTheme.typography
+        val tabStyle = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        val tokensWidth = with(density) { measurer.measure(tokensLabel, typography.titleSmall).size.width.toDp() + 12.dp }
-        val collectiblesWidth = with(density) { measurer.measure(collectiblesLabel, typography.titleSmall).size.width.toDp() + 12.dp }
-        val categories: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                LibraryTab(tokensLabel, "tokens", !collectibles, Modifier.weight(tokensWidth.value)) { chooseType(false) }
-                LibraryTab(collectiblesLabel, "collectibles", collectibles, Modifier.weight(collectiblesWidth.value)) { chooseType(true) }
-            }
-        }
-        val controls: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val tokensWidth = with(density) { measurer.measure(tokensLabel, tabStyle).size.width.toDp() + 8.dp }
+        val collectiblesWidth = with(density) { measurer.measure(collectiblesLabel, tabStyle).size.width.toDp() + 8.dp }
+        Column {
+            Row(Modifier.fillMaxWidth().testTag("asset-library-controls"), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LibraryTab(tokensLabel, "tokens", !collectibles, tabStyle, Modifier.weight(tokensWidth.value)) { chooseType(false) }
+                    LibraryTab(collectiblesLabel, "collectibles", collectibles, tabStyle, Modifier.weight(collectiblesWidth.value)) { chooseType(true) }
+                }
+                Spacer(Modifier.width(4.dp))
                 val searchLabel = stringResource(if (searching) R.string.close_search else R.string.search)
                 WalletIconButton(onClick = {
                     if (searching) closeSearch()
@@ -391,8 +394,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
                         liveRegion = LiveRegionMode.Polite
                         if (refreshStatus != null) stateDescription = refreshStatus
                     }, enabled = !model.busy) {
-                        if (refreshing && LocalWalletMotionEnabled.current) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else WalletGlyph(R.drawable.stemkey_ic_dots_three)
+                        WalletGlyph(if (refreshing) R.drawable.stemkey_ic_spinner_gap else R.drawable.stemkey_ic_dots_three)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         if (canCreate) DropdownMenuItem(
@@ -419,16 +421,6 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
                             onClick = { showMenu = false; refreshLibrary() },
                         )
                     }
-                }
-            }
-        }
-        Column {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < tokensWidth + collectiblesWidth + ControlHeight * 2) {
-                    Column(horizontalAlignment = Alignment.End) { categories(); controls() }
-                } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { categories() }
-                    controls()
                 }
             }
             HorizontalDivider()
@@ -606,15 +598,16 @@ private fun libraryBridgeIdentity(phrase: String, ckb: String, stem: String, pre
 }
 
 @Composable
-private fun LibraryTab(label: String, id: String, selected: Boolean, modifier: Modifier, action: () -> Unit) {
+private fun LibraryTab(label: String, id: String, selected: Boolean, style: TextStyle, modifier: Modifier, action: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier.heightIn(min = ControlHeight).testTag("asset-filter-$id")
-        .selectable(selected, role = Role.Tab, onClick = action)) {
-        Text(label, Modifier.align(Alignment.Center).padding(horizontal = 4.dp, vertical = 8.dp),
-            style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 26.dp, height = 2.dp).background(colors.primary))
+    Box(modifier.heightIn(min = ControlHeight).testTag("asset-filter-$id").clip(ControlShape)
+        .selectable(selected, role = Role.Tab, onClick = action), contentAlignment = Alignment.Center) {
+        Text(label,
+            Modifier.background(if (selected) colors.primaryContainer else Color.Transparent, ControlShape)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            style = style,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

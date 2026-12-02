@@ -165,6 +165,13 @@
       "android": "android/res/drawable/stemkey_ic_download_simple.xml",
       "drawable": "stemkey_ic_download_simple"
     },
+    "dots-three": {
+      "source": "assets/regular/dots-three.svg",
+      "sha256": "ca4e748007101155641ec3041cd129bb03a8030d0eed16e313b9dd75e6beac77",
+      "web": "web/dots-three.svg",
+      "android": "android/res/drawable/stemkey_ic_dots_three.xml",
+      "drawable": "stemkey_ic_dots_three"
+    },
     "envelope-simple": {
       "source": "assets/regular/envelope-simple.svg",
       "sha256": "f114441afbd3c3da8aee24ba4cddea1576cf55aa304eb507410fca494c8ee169",
