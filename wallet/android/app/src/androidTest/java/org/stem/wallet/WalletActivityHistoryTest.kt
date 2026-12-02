@@ -142,7 +142,7 @@ class WalletActivityHistoryTest {
             compose.onNodeWithTag("activity-search-panel").assertDoesNotExist()
             compose.onNodeWithTag("activity-filter-ckb").assertDoesNotExist()
             compose.onNodeWithTag("activity-direction-any").assertDoesNotExist()
-            compose.onNodeWithTag("activity-search-toggle").assertTextContains("Search & filters")
+            compose.onNodeWithTag("activity-search-toggle").assertTextContains("Search")
             val indexedTag = "chain-CKB-$paymentId"
             val sendingAsset = "activity-type-0-$typeId"
             val receivingAsset = "activity-type-1-$typeId"
@@ -182,7 +182,7 @@ class WalletActivityHistoryTest {
             compose.chooseActivityFilter("activity-scope-all")
             compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag(indexedTag)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("receipt-$paymentId").assertDoesNotExist()
-            compose.onNodeWithTag("activity-search-toggle").assertTextContains("CKB · All accounts", substring = true)
+            compose.onNodeWithTag("activity-filter-summary").assertTextContains("CKB · All accounts", substring = true)
             compose.runOnUiThread { language.value = "zh-Hans"; edgeToEdge() }
             compose.setActivityFiltersVisible(true)
             capture("filters-dark-zh", "stemActivityFilterScreens")
@@ -233,7 +233,7 @@ class WalletActivityHistoryTest {
                 val archivedTag = "receipt-$archivedId"
                 compose.waitUntil(15_000) { runCatching { assetTimeline.performScrollToNode(hasTestTag(indexedTag)) }.isSuccess }
                 assetTimeline.performScrollToNode(hasTestTag("activity-search-toggle"))
-                compose.onNodeWithTag("activity-search-toggle").assertTextContains("CKB · All accounts", substring = true)
+                compose.onNodeWithTag("activity-filter-summary").assertTextContains("CKB · All accounts", substring = true)
                 compose.onNodeWithText("TKN activity").assertIsDisplayed()
                 assetTimeline.performScrollToNode(hasTestTag(archivedTag))
                 compose.onNodeWithTag(archivedTag).assertTextContains("1.25 TKN").assertTextContains("Savings")

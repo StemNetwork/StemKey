@@ -87,14 +87,16 @@ internal fun BackupRestoreSources(modifier: Modifier, canAdd: Boolean, file: () 
 @Composable
 internal fun WalletRestoreMethods(enabled: Boolean, file: () -> Unit, phrase: () -> Unit, drive: () -> Unit, device: () -> Unit) {
     Column {
-        PreferenceRow(stringResource(R.string.restore_backup_file), enabled = enabled,
-            icon = R.drawable.stemkey_ic_file_lock, action = file)
         PreferenceRow(stringResource(R.string.restore_use_phrase), enabled = enabled,
             icon = R.drawable.stemkey_ic_key, action = phrase)
-        PreferenceRow(stringResource(R.string.restore_google_drive), enabled = enabled,
-            icon = R.drawable.stemkey_ic_cloud_arrow_down, action = drive)
-        PreferenceRow(stringResource(R.string.receive_wallet_device), enabled = enabled,
-            icon = R.drawable.stemkey_ic_arrow_down_left, action = device)
+        PreferenceRow(stringResource(R.string.restore_backup_file), enabled = enabled,
+            icon = R.drawable.stemkey_ic_file_lock, action = file)
+        DetailsDisclosure(stringResource(R.string.restore_other_methods)) {
+            PreferenceRow(stringResource(R.string.restore_google_drive), enabled = enabled,
+                icon = R.drawable.stemkey_ic_cloud_arrow_down, action = drive)
+            PreferenceRow(stringResource(R.string.receive_wallet_device), enabled = enabled,
+                icon = R.drawable.stemkey_ic_arrow_down_left, action = device)
+        }
     }
 }
 

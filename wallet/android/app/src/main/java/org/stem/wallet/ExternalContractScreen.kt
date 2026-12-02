@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 @Composable
 internal fun ExternalContractRequests(model: WalletModel, modifier: Modifier, back: () -> Unit, setup: () -> Unit,
-    open: (ExternalContract) -> Unit, openPeer: (PeerInboxItem) -> Unit, receive: () -> Unit) {
+    open: (ExternalContract) -> Unit, openPeer: (PeerInboxItem) -> Unit, receive: () -> Unit, backLabel: String? = null) {
     var fileError by remember { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf(RequestFilter.ALL) }
     val picker = rememberWalletFile(MAX_APP_MESSAGE_BYTES, { model.importExternalContract(it, ContractRequestSource.FILE) }) { fileError = it }
@@ -28,7 +28,7 @@ internal fun ExternalContractRequests(model: WalletModel, modifier: Modifier, ba
             else Primary(stringResource(R.string.contract_open_file), !model.busy, R.drawable.stemkey_ic_file_arrow_up, picker)
         }
     }) {
-        PageHeading(stringResource(R.string.contract_requests), backLabel = stringResource(R.string.contract_back_apps), back = back)
+        PageHeading(stringResource(R.string.contract_requests), backLabel = backLabel ?: stringResource(R.string.contract_back_apps), back = back)
         Alert(model.appStoreError ?: fileError ?: model.error)
         recovery.forEach { work ->
             AppCard(stringResource(R.string.signing_recovery_status), work.title, work.request.chain.label,

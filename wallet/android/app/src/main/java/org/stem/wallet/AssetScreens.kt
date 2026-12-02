@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -218,12 +220,13 @@ internal fun AssetWorkspace(selection: AssetBrowseSelection?, detailKey: Any?, c
 internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection: AssetBrowseSelection?,
     searching: Boolean, changeSearch: (Boolean) -> Unit, closeDetail: () -> Unit,
     openToken: (BridgeToken) -> Unit, openSpore: (SporeRoute) -> Unit,
-    cappedTokens: (String?) -> Unit, nativeCollectibles: (String?) -> Unit, create: (AssetCreationKind) -> Unit, swap: () -> Unit,
+    cappedTokens: (String?) -> Unit, nativeCollectibles: (String?) -> Unit, create: (AssetCreationKind) -> Unit,
     createdKind: AssetCreationKind?, consumeCreated: () -> Unit, recentCreationReceipt: String?, consumeCreationReceipt: () -> Unit,
     openCkbTypeActivity: (ActivityAsset) -> Unit, sendCkbToken: (String) -> Unit, receiveCkbToken: (String) -> Unit) {
     var collectibles by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var issuedOnly by rememberSaveable { mutableStateOf(false) }
     var shown by rememberSaveable { mutableIntStateOf(12) }
     val coroutine = key(cache) { rememberCoroutineScope() }
     val focus = LocalFocusManager.current
@@ -239,7 +242,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         else wrappedPins.isNotEmpty() || cappedPins.isNotEmpty() || ckbTypePins.isNotEmpty()
     val cappedAvailable = AssetCreationKind.TOKEN.supported(model.profile) && model.account != null
     val nativeAvailable = AssetCreationKind.COLLECTIBLE.supported(model.profile) && model.account != null
-    val ckbTypesVisible = model.account != null && !collectibles && (!pinnedOnly || ckbTypePins.isNotEmpty())
+    val ckbTypesVisible = model.account != null && !collectibles && !issuedOnly && (!pinnedOnly || ckbTypePins.isNotEmpty())
     val ckbTypes = rememberAssetInventory(model, ckbTypesVisible && !cache.refreshing, 0, cache.ckbTypes, model::ckbTypedHoldings)
     val ckbPaymentTokens = model.ckbPaymentTokens.associateBy(CkbPaymentToken::id)
     val visibleCkbTypes = if (ckbTypesVisible) ckbTypes.rows.filter {
@@ -252,26 +255,38 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
     val native = rememberAssetInventory(model,
         nativeAvailable && collectibles && selection?.kind != ShowcaseKind.NATIVE_COLLECTIBLE && !cache.refreshing,
         0, cache.collectibles, model::nativeCollectibles)
-    val routes = if (!collectibles) emptyList() else model.spores.filter {
+    val routes = if (!collectibles || issuedOnly) emptyList() else model.spores.filter {
         (!pinnedOnly || it.id in sporePins) && assetMatches(phrase, it.label, it.id, it.nativeTypeHash, it.originalTypeHash)
     }
     val detailSpore = selection?.id?.takeIf { selection.kind == ShowcaseKind.SPORE }
     val spores = rememberSporeInventory(model, routes, cache, detailSpore)
     val artwork = if (collectibles) {
-        val fromStem = native.rows.filter { (!pinnedOnly || it.id in collectiblePins) && assetMatches(phrase, it.name, it.id) }
+        val fromStem = native.rows.filter {
+            val pinned = it.id in collectiblePins
+            when {
+                issuedOnly -> it.controls
+                pinnedOnly -> pinned
+                else -> it.held || pinned || searching
+            } && assetMatches(phrase, it.name, it.id)
+        }
         (fromStem.map { LibraryArtwork.Native(it, it.id in collectiblePins) } +
-            spores.rows.map { (route, holding) -> LibraryArtwork.Spore(route, holding, route.id in sporePins) })
+            spores.rows.filterNot { issuedOnly }.map { (route, holding) -> LibraryArtwork.Spore(route, holding, route.id in sporePins) })
             .sortedByDescending(LibraryArtwork::pinned)
     } else emptyList()
     val tokens = if (!collectibles) {
-        val wrapped = model.tokens.filter { (!pinnedOnly || it.id in wrappedPins) &&
+        val wrapped = model.tokens.filter { !issuedOnly && (!pinnedOnly || it.id in wrappedPins) &&
             assetMatches(phrase, it.symbol, it.id, it.wrappedTypeHash) }
-        val issued = capped.rows.filter { (!pinnedOnly || it.id in cappedPins) && assetMatches(phrase, it.name, it.symbol, it.id) }
+        val issued = capped.rows.filter {
+            val pinned = it.id in cappedPins
+            when {
+                issuedOnly -> it.controlled
+                pinnedOnly -> pinned
+                else -> it.balance != "0" || pinned || searching
+            } && assetMatches(phrase, it.name, it.symbol, it.id)
+        }
         (wrapped.map { LibraryToken.Bridge(it, it.id in wrappedPins) } +
             issued.map { LibraryToken.Native(it, it.id in cappedPins) }).sortedByDescending(LibraryToken::pinned)
     } else emptyList()
-    val showcaseRoutes = if (!collectibles && !searching && !pinnedOnly) model.spores.filter { it.id in sporePins } else emptyList()
-    val showcase = rememberSporeInventory(model, showcaseRoutes, cache, detailSpore)
     val visibleArtwork = artwork.take(shown)
     val visibleTokens = tokens.take(shown)
     val showIdentities = searching && phrase.isNotEmpty()
@@ -285,9 +300,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         ShowcaseKind.NATIVE_COLLECTIBLE -> collectibles && (!pinnedOnly || selection.id in collectiblePins) &&
             (!native.loaded || visibleArtwork.any { it is LibraryArtwork.Native && it.asset.id == selection.id })
         ShowcaseKind.SPORE -> visibleArtwork.any { it is LibraryArtwork.Spore && it.asset.id == selection.id } ||
-            showcase.rows.any { (route, _) -> route.id == selection.id } ||
-            (!spores.loaded && selection.id !in cache.spores && routes.any { it.id == selection.id }) ||
-            (!showcase.loaded && showcaseRoutes.any { it.id == selection.id })
+            (!spores.loaded && selection.id !in cache.spores && routes.any { it.id == selection.id })
         else -> true
     }
     LaunchedEffect(selection, selectionVisible) {
@@ -297,12 +310,17 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         routes.isNotEmpty() && !spores.loaded && !spores.failed else cappedAvailable && !capped.loaded && !capped.failed ||
         ckbTypesVisible && !ckbTypes.loaded && !ckbTypes.failed
     val failed = if (collectibles) native.failed || spores.failed else capped.failed || ckbTypesVisible && ckbTypes.failed
-    val refreshAction: @Composable () -> Unit = {
-        AssetRefreshButton(model, cache, tag = "asset-refresh-action") {
-            coroutine.launch {
-                cache.refresh(model, cappedAvailable, nativeAvailable, routes + showcaseRoutes,
-                    visibleTokens.filterIsInstance<LibraryToken.Bridge>().map { it.asset }, readCkbTypes = ckbTypesVisible)
-            }
+    val showIssued = issuedOnly || if (collectibles) native.rows.any { it.controls } else capped.rows.any { it.controlled }
+    val creationKind = if (collectibles) AssetCreationKind.COLLECTIBLE else AssetCreationKind.TOKEN
+    val canCreate = if (collectibles) nativeAvailable else cappedAvailable
+    var showMenu by remember { mutableStateOf(false) }
+    val refreshing = cache.refreshing && cache.refreshSubject == null
+    val refreshStatus = assetRefreshStatus(cache, null)
+
+    fun refreshLibrary() {
+        coroutine.launch {
+            cache.refresh(model, cappedAvailable, nativeAvailable, routes,
+                visibleTokens.filterIsInstance<LibraryToken.Bridge>().map { it.asset }, readCkbTypes = ckbTypesVisible)
         }
     }
 
@@ -317,6 +335,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         if (collectibles == showCollectibles) return
         collectibles = showCollectibles
         pinnedOnly = false
+        issuedOnly = false
         shown = 12
         if (selection != null) closeDetail()
     }
@@ -325,6 +344,7 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
             closeSearch()
             collectibles = createdKind == AssetCreationKind.COLLECTIBLE
             pinnedOnly = false
+            issuedOnly = true
             consumeCreated()
         }
     }
@@ -337,40 +357,80 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         }
     }
     Column(Modifier.fillMaxWidth().testTag("wallet-asset-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Heading(stringResource(R.string.tokens_collectibles), compact = true) }
-            refreshAction()
+        val categories: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                LibraryTab(stringResource(R.string.asset_library_tokens), "tokens", !collectibles, Modifier.weight(1f)) { chooseType(false) }
+                LibraryTab(stringResource(R.string.asset_library_collectibles), "collectibles", collectibles, Modifier.weight(1f)) { chooseType(true) }
+            }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            LibraryChip(stringResource(R.string.asset_library_tokens), "tokens", !collectibles) { chooseType(false) }
-            LibraryChip(stringResource(R.string.asset_library_collectibles), "collectibles", collectibles) { chooseType(true) }
-            if (havePins || pinnedOnly) LibraryChip(stringResource(R.string.asset_library_pinned), "pinned", pinnedOnly) {
-                pinnedOnly = !pinnedOnly
+        val controls: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val searchLabel = stringResource(if (searching) R.string.close_search else R.string.search)
+                WalletIconButton(onClick = {
+                    if (searching) closeSearch()
+                    else {
+                        focusSearch = true
+                        changeSearch(true)
+                    }
+                }, modifier = Modifier.testTag("asset-search-toggle"), enabled = !model.busy) {
+                    WalletGlyph(if (searching) R.drawable.stemkey_ic_x else R.drawable.stemkey_ic_magnifying_glass,
+                        description = searchLabel)
+                }
+                Box {
+                    val optionsLabel = stringResource(R.string.asset_options)
+                    WalletIconButton(onClick = { showMenu = true }, modifier = Modifier.testTag("asset-options").semantics {
+                        contentDescription = optionsLabel
+                        liveRegion = LiveRegionMode.Polite
+                        if (refreshStatus != null) stateDescription = refreshStatus
+                    }, enabled = !model.busy) {
+                        if (refreshing && LocalWalletMotionEnabled.current) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else WalletGlyph(R.drawable.stemkey_ic_dots_three)
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        if (canCreate) DropdownMenuItem(
+                            text = { Text(stringResource(if (collectibles) R.string.collectible_create else R.string.capped_create)) },
+                            modifier = Modifier.testTag("asset-create-action"),
+                            onClick = { showMenu = false; focus.clearFocus(); create(creationKind) },
+                        )
+                        if (havePins || pinnedOnly) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.asset_library_pinned)) },
+                            modifier = Modifier.testTag("asset-menu-pinned").semantics { selected = pinnedOnly },
+                            onClick = { showMenu = false; pinnedOnly = !pinnedOnly; issuedOnly = false; shown = 12 },
+                            trailingIcon = if (pinnedOnly) ({ WalletGlyph(R.drawable.stemkey_ic_check, 17.dp) }) else null,
+                        )
+                        if (showIssued) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.asset_library_issued)) },
+                            modifier = Modifier.testTag("asset-menu-issued").semantics { selected = issuedOnly },
+                            onClick = { showMenu = false; issuedOnly = !issuedOnly; pinnedOnly = false; shown = 12 },
+                            trailingIcon = if (issuedOnly) ({ WalletGlyph(R.drawable.stemkey_ic_check, 17.dp) }) else null,
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.asset_library_retry)) },
+                            modifier = Modifier.testTag("asset-refresh-action"),
+                            enabled = model.account != null && model.foreground && !cache.refreshing,
+                            onClick = { showMenu = false; refreshLibrary() },
+                        )
+                    }
+                }
+            }
+        }
+        Column {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 290.dp || LocalDensity.current.fontScale > 1.4f) {
+                    Column(horizontalAlignment = Alignment.End) { categories(); controls() }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { categories() }
+                    controls()
+                }
+            }
+            HorizontalDivider()
+        }
+        if (pinnedOnly || issuedOnly) {
+            LibraryChip(stringResource(if (pinnedOnly) R.string.asset_library_pinned else R.string.asset_library_issued),
+                if (pinnedOnly) "pinned" else "issued", true) {
+                pinnedOnly = false
+                issuedOnly = false
                 shown = 12
-            }
-            val searchAction = {
-                if (searching) closeSearch()
-                else {
-                    focusSearch = true
-                    changeSearch(true)
-                }
-            }
-            val searchLabel = stringResource(if (searching) R.string.close_search else R.string.search)
-            val searchToggle = Modifier.testTag("asset-search-toggle")
-            if (searching) WalletTextButton(searchAction, searchToggle, enabled = !model.busy,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) { Text(searchLabel) }
-            else if (selection != null) WalletIconButton(searchAction, searchToggle.semantics { contentDescription = searchLabel },
-                enabled = !model.busy) { WalletGlyph(R.drawable.stemkey_ic_magnifying_glass) }
-            else WalletTextButton(searchAction, searchToggle, enabled = !model.busy, icon = R.drawable.stemkey_ic_magnifying_glass,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) { Text(searchLabel) }
-            if (cappedAvailable || nativeAvailable) {
-                WalletTextButton(onClick = {
-                    focus.clearFocus()
-                    create(if (collectibles && nativeAvailable || !cappedAvailable) AssetCreationKind.COLLECTIBLE else AssetCreationKind.TOKEN)
-                }, modifier = Modifier.testTag("asset-create-action"), enabled = !model.busy, icon = R.drawable.stemkey_ic_plus,
-                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp)) {
-                    Text(stringResource(R.string.asset_create_action))
-                }
             }
         }
         if (searching) Field(stringResource(R.string.asset_library_search), query, { query = it.take(160); shown = 12 },
@@ -422,23 +482,6 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
         }
         Alert(model.showcaseIssue ?: model.error)
         if (!cache.refreshing && (failed || cache.refreshSubject == null && cache.refreshSucceeded == false)) AssetRefreshFailure()
-        if (!searching && !pinnedOnly && selection == null) {
-            if (!collectibles && model.profile?.has("intent_lock") == true && model.account != null) {
-                WalletTextButton(swap, Modifier.testTag("wallet-open-swap"), enabled = !model.busy, icon = R.drawable.stemkey_ic_arrows_left_right) {
-                    Text(stringResource(R.string.token_swap))
-                }
-            }
-            if (collectibles && nativeAvailable) {
-                WalletTextButton(onClick = { nativeCollectibles(null) }, icon = R.drawable.stemkey_ic_stack, enabled = !model.busy) {
-                    Text(stringResource(R.string.collectible_gallery_title))
-                }
-            } else if (!collectibles && cappedAvailable) {
-                WalletTextButton(onClick = { cappedTokens(null) }, icon = R.drawable.stemkey_ic_coins, enabled = !model.busy) {
-                    Text(stringResource(R.string.asset_library_capped_tokens))
-                }
-            }
-        }
-
         if (collectibles) {
             val titleCounts = artwork.groupingBy { it.title.lowercase() }.eachCount()
             val compact = searching || selection != null
@@ -515,7 +558,6 @@ internal fun AssetLibrary(model: WalletModel, cache: AssetBrowseCache, selection
             focus.clearFocus()
             openCkbTypeActivity(holding)
         }
-        if (showcaseRoutes.isNotEmpty()) CollectibleShowcase(model, showcase, selection, openSpore)
     }
 }
 
@@ -553,6 +595,19 @@ private fun libraryBridgeIdentity(phrase: String, ckb: String, stem: String, pre
         else -> RecipientChain.STEM
     }
     return LibraryAssetIdentity(chain, if (chain == RecipientChain.CKB) ckb else stem)
+}
+
+@Composable
+private fun LibraryTab(label: String, id: String, selected: Boolean, modifier: Modifier, action: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.heightIn(min = ControlHeight).testTag("asset-filter-$id")
+        .selectable(selected, role = Role.Tab, onClick = action)) {
+        Text(label, Modifier.align(Alignment.Center).padding(horizontal = 4.dp, vertical = 8.dp),
+            style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 26.dp, height = 2.dp).background(colors.primary))
+    }
 }
 
 @Composable
@@ -730,13 +785,7 @@ private fun AssetRefreshButton(model: WalletModel, cache: AssetBrowseCache, tag:
     subject: AssetBrowseSelection? = null, refresh: () -> Unit) {
     val label = stringResource(R.string.asset_library_retry)
     val working = cache.refreshing && cache.refreshSubject == subject
-    val state = when {
-        working -> stringResource(R.string.asset_library_refreshing)
-        cache.refreshSubject != subject -> null
-        cache.refreshSucceeded == false -> stringResource(R.string.asset_library_incomplete)
-        cache.refreshSucceeded == true -> stringResource(R.string.asset_library_refreshed)
-        else -> null
-    }
+    val state = assetRefreshStatus(cache, subject)
     WalletIconButton(refresh, Modifier.testTag(tag).semantics {
         contentDescription = label
         liveRegion = LiveRegionMode.Polite
@@ -745,6 +794,15 @@ private fun AssetRefreshButton(model: WalletModel, cache: AssetBrowseCache, tag:
         if (working && LocalWalletMotionEnabled.current) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         else WalletGlyph(if (working) R.drawable.stemkey_ic_spinner_gap else R.drawable.stemkey_ic_arrows_clockwise)
     }
+}
+
+@Composable
+private fun assetRefreshStatus(cache: AssetBrowseCache, subject: AssetBrowseSelection?): String? = when {
+    cache.refreshSubject != subject -> null
+    cache.refreshing -> stringResource(R.string.asset_library_refreshing)
+    cache.refreshSucceeded == false -> stringResource(R.string.asset_library_incomplete)
+    cache.refreshSucceeded == true -> stringResource(R.string.asset_library_refreshed)
+    else -> null
 }
 
 @Composable

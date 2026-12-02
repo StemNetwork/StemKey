@@ -4,6 +4,7 @@ import { accountReceipts, allowCkbAccess, checkCkbPayment, ckbBalance, reviewCkb
 import { allowStemAccess, checkStemPayment, reviewStemPayment, stemBalance, stemReceipts, submitStemPayment } from "./stem-payments.js";
 import { hasStemSdk } from "./browser-build.js";
 import { load, update } from "./local-store.js";
+import { hasWalletRpcAccess } from "./rpc.js";
 import { card as section, caption as paragraph, element, field as labeledControl, heading as title, row, walletIcon } from "./dom.js";
 import { walletLabel as t } from "./local-wallet-labels.js";
 
@@ -57,6 +58,7 @@ export function localWallet(root) {
     let verified;
     let pendingProfile;
     let balances = {};
+    let balanceChecks = {};
     let balanceReveal = null;
     let paymentChain = "ckb";
     let paymentFields;
@@ -85,6 +87,7 @@ export function localWallet(root) {
         clearTimeout(timer);
         lockAt = 0;
         balances = {};
+        balanceChecks = {};
         seed?.fill(0);
         seed = undefined;
         go("wallet");
@@ -203,6 +206,55 @@ export function localWallet(root) {
             row(submit(restoring ? "Restore wallet" : "Create wallet"))))];
     }
 
+    function refreshBalancesWithPermission() {
+        if (!visible || !seed || screen !== "wallet" || !book?.profile || working) return;
+        const snapshot = book;
+        const active = paymentSeed();
+        for (const [chain, service] of Object.entries(capacity)) {
+            if (!service.available(snapshot.profile)) continue;
+            const previous = balanceChecks[chain];
+            if (previous?.profile === snapshot.profile && previous.account === snapshot.account) continue;
+            const check = { profile: snapshot.profile, account: snapshot.account, state: "checking" };
+            balanceChecks[chain] = check;
+            const activeCheck = () => {
+                active();
+                return book === snapshot && balanceChecks[chain] === check;
+            };
+            void (async () => {
+                try {
+                    const allowed = await hasWalletRpcAccess(snapshot.profile[chain].rpc, service.title);
+                    if (!activeCheck()) return;
+                    if (!allowed) check.state = "permission";
+                    else {
+                        const result = await service.balance(snapshot, active);
+                        if (!activeCheck()) return;
+                        balances[chain] = { ...result, account: snapshot.account, profile: snapshot.profile };
+                        check.state = "ready";
+                    }
+                } catch {
+                    if (!visible || !seed || book !== snapshot || balanceChecks[chain] !== check) return;
+                    check.state = "failed";
+                }
+                // Keep an open selector or focused button intact while its balance finishes.
+                updateBalanceReadout(chain);
+            })();
+        }
+    }
+
+    function updateBalanceReadout(chain) {
+        if (screen !== "wallet" || working || !visible) return;
+        const node = root.querySelector(`[data-network="${chain}"]`);
+        const focused = node?.contains(document.activeElement);
+        if (node && !focused) node.replaceWith(capacityAccount(chain));
+        else if (node) {
+            const updated = capacityAccount(chain);
+            node.querySelector(".balance-readout")?.replaceWith(updated.querySelector(".balance-readout"));
+            document.activeElement.addEventListener("blur", () => {
+                if (node.isConnected) updateBalanceReadout(chain);
+            }, { once: true });
+        }
+    }
+
     function accountPage() {
         const viewAddresses = addresses(seed, book.account, book.profile);
         const select = element("select", {}, ...book.accounts.map((name, index) => element("option", { value: index }, name)));
@@ -215,21 +267,31 @@ export function localWallet(root) {
             });
             balances = {};
         });
-        return [element("div", { className: "wallet-overview" },
+        select.setAttribute("aria-label", t("Select account"));
+        const receive = element("select", { ariaLabel: t("Receive network") },
+            ...Object.keys(viewAddresses).map(chain => element("option", { value: chain }, chains[chain])));
+        const address = element("div", { className: "address-row" });
+        function showAddress() {
+            const chain = receive.value;
+            const value = viewAddresses[chain];
+            address.replaceChildren(element("code", { className: "address" }, value),
+                copyControl(`Copy ${chains[chain]} address`, `${chains[chain]} address copied.`, value));
+        }
+        receive.onchange = showAddress;
+        showAddress();
+        return [
+            element("div", { className: "wallet-account-toolbar" }, select,
+                button("Network settings", () => go("profile"), "text", "compass")),
             element("section", { className: "wallet-ledger" }, element("h2", {}, t("Balances")),
                 element("div", { className: "wallet-ledger-grid" },
                     hasStemSdk ? capacityAccount("stem") : null, capacityAccount("ckb"))),
-            card("Signing account", field("Select account", select),
+            element("details", { className: "card" }, element("summary", {}, t("Receive")), receive, address),
+            element("details", { className: "card" }, element("summary", {}, t("Wallet tools")),
                 row(button("Add account", () => go("add-account"), "", "user-plus"),
-                    button("Lock wallet", lock, "", "lock-simple"),
-                    button("Change network profile", () => go("profile"), "", "compass")))),
-            card("Receive addresses", ...Object.entries(viewAddresses).map(([chain, value]) => {
-                const copy = copyControl(`Copy ${chains[chain]} address`, `${chains[chain]} address copied.`, value);
-                return element("div", { className: "address-row" }, element("div", {},
-                    element("strong", {}, chains[chain]), element("code", { className: "address" }, value)), copy);
-            })),
-            card("Message proofs", row(button("Review a message", () => go("message"), "primary", "clipboard-text"),
-                button("Verify a proof", () => go("verify"), "", "seal-check")))];
+                    button("Lock wallet", lock, "", "lock-simple")),
+                row(button("Review a message", () => go("message"), "", "clipboard-text"),
+                    button("Verify a proof", () => go("verify"), "", "seal-check")))];
+
     }
 
     function wallet() {
@@ -254,7 +316,7 @@ export function localWallet(root) {
         if (!book.profile) return [heading("Local wallet"), card("Choose a network profile", caption("Import a StemKey profile to derive receive addresses and review messages."),
             row(button("Import network profile", () => go("profile"), "primary", "file-arrow-up"),
                 button("Lock wallet", lock, "", "lock-simple")))];
-        return [heading("Local wallet", book.profile.name), ...accountPage()];
+        return accountPage();
     }
 
     function profilePage() {
@@ -265,18 +327,21 @@ export function localWallet(root) {
             }, field("StemKey profile", file), row(submit("Review networks"))))];
         }
         const profile = pendingProfile;
-        return [back(), heading("Review networks", profile.name), card("Genesis", element("dl", {},
-            element("dt", {}, "CKB"), element("dd", {}, profile.ckb.genesis),
-            profile.ckb.rpc ? element("dt", {}, "CKB RPC") : null,
-            profile.ckb.rpc ? element("dd", {}, ckbRpcUrl(profile.ckb.rpc).origin) : null,
-            element("dt", {}, "Stem"), element("dd", {}, profile.stem.genesis),
-            profile.stem.rpc ? element("dt", {}, "Stem RPC") : null,
-            profile.stem.rpc ? element("dd", {}, walletRpcUrl(profile.stem.rpc, "Stem").origin) : null),
-        button("Save network profile", () => run(async () => {
-            book = await update(draft => { draft.profile = profile; });
-            balances = {};
-            go("wallet");
-        }), "primary"))];
+        return [back(), heading("Review networks", profile.name), card("Network profile",
+            element("dl", {},
+                profile.ckb.rpc ? element("dt", {}, "CKB") : null,
+                profile.ckb.rpc ? element("dd", {}, ckbRpcUrl(profile.ckb.rpc).origin) : null,
+                profile.stem.rpc ? element("dt", {}, "Stem") : null,
+                profile.stem.rpc ? element("dd", {}, walletRpcUrl(profile.stem.rpc, "Stem").origin) : null),
+            element("details", {}, element("summary", {}, t("Network identities")), element("dl", {},
+                element("dt", {}, "CKB"), element("dd", {}, profile.ckb.genesis),
+                element("dt", {}, "Stem"), element("dd", {}, profile.stem.genesis))),
+            button("Save network profile", () => run(async () => {
+                book = await update(draft => { draft.profile = profile; });
+                balances = {};
+                go("wallet");
+            }), "primary"))];
+
     }
 
     function addAccount() {
@@ -310,10 +375,14 @@ export function localWallet(root) {
         const mark = element("picture", {},
             element("source", {media: "(prefers-color-scheme: light)", srcset: light}),
             element("img", {src: dark, width: 17, height: 17, alt: ""}));
-        const freshness = current ? t("Indexed through block {height}").replace("{height}", current.height) :
-            t(available ? "Balance not loaded" : "Balance unavailable");
+        const check = balanceChecks[chain];
+        const checking = available && !current && (!check || check.state === "checking");
+        const freshness = !available || check?.state === "failed" ? t("Balance unavailable") :
+            check?.state === "permission" ? t("Connect to see your balance") :
+            checking ? t("Checking balance…") : "";
         const status = element("p", { className: "label balance-readout-status", role: "status" }, freshness);
-        const refresh = available ? button(current ? "Refresh balance" : `Load ${service.title} balance`, async () => {
+        const refresh = available ? button(current ? "Refresh balance" :
+            check?.state === "permission" ? "Connect network" : "Retry balance", async () => {
             const preserveFocus = refresh.matches(":focus-visible");
             status.textContent = t("Checking balance…");
             await run(async () => {
@@ -323,13 +392,17 @@ export function localWallet(root) {
                 const result = await service.balance(snapshot, active);
                 active();
                 balances[chain] = { ...result, account: snapshot.account, profile: snapshot.profile };
+                balanceChecks[chain] = { profile: snapshot.profile, account: snapshot.account, state: "ready" };
                 balanceReveal = chain;
             });
             if (preserveFocus && screen === "wallet" && document.activeElement === document.body) {
                 root.querySelector(`[data-network="${chain}"] [data-balance-refresh]`)?.focus({ preventScroll: true });
             }
-        }, "", "arrows-clockwise") : null;
-        if (refresh) refresh.dataset.balanceRefresh = "";
+        }, "text", "arrows-clockwise") : null;
+        if (refresh) {
+            refresh.dataset.balanceRefresh = "";
+            refresh.disabled = working || checking;
+        }
         const history = available || service.receipts(book).length ?
             button("Payment history", () => openPayment(chain, "capacity-history"), "text", "list-bullets") : null;
         const section = element("section", { className: "wallet-ledger-pane" },
@@ -365,25 +438,33 @@ export function localWallet(root) {
             payment = plan;
             screen = "capacity-review";
         }, field("Recipient address", address), element("div", { className: "payment-fields" },
-            field("Amount in CKB", amount), field("Network fee in CKB", fee)), row(submit("Review payment"))))];
+            field("Amount in CKB", amount)),
+            element("details", {}, element("summary", {}, t("Payment options")), field("Network fee in CKB", fee)),
+            row(submit("Review payment"))))];
     }
 
     function paymentDetails(item, copyTransaction = false) {
         const sender = item.sender?.address ?? (item.sender ? ckbLockAddress(book.profile, item.sender) : item.senderAddress);
-        return element("dl", { className: "proof-facts" },
-            element("dt", {}, "Network"), element("dd", {}, chains[paymentChain]),
-            element("dt", {}, "Recipient"), element("dd", {}, element("code", { className: "address" }, item.recipientAddress ?? item.recipient)),
-            element("dt", {}, "Network fee"), element("dd", {}, ckbAmount(item.fee)),
-            element("dt", {}, "Change"), element("dd", {}, ckbAmount(item.change)),
-            item.cells ? element("dt", {}, "Funding Cells") : null, item.cells ? element("dd", {}, String(item.cells.length)) : null,
-            sender ? element("dt", {}, "From") : null, sender ? element("dd", {}, element("code", { className: "address" }, sender)) : null,
-            item.height ? element("dt", {}, "Certified input height") : null,
+        const facts = element("dl", { className: "proof-facts" },
+            element("dt", {}, t("Network")), element("dd", {}, `${chains[paymentChain]} · ${book.profile.name}`),
+            element("dt", {}, t("Recipient")), element("dd", {}, element("code", { className: "address" }, item.recipientAddress ?? item.recipient)),
+            element("dt", {}, t("Network fee")), element("dd", {}, ckbAmount(item.fee)),
+            element("dt", {}, t("Total debited")), element("dd", {}, ckbAmount(BigInt(item.amount) + BigInt(item.fee))));
+        const details = element("dl", {},
+            element("dt", {}, t("Change")), element("dd", {}, ckbAmount(item.change)),
+            item.cells ? element("dt", {}, t("Funding Cells")) : null, item.cells ? element("dd", {}, String(item.cells.length)) : null,
+            sender ? element("dt", {}, t("From")) : null,
+            sender ? element("dd", {}, element("code", { className: "address" }, sender)) : null,
+            item.height ? element("dt", {}, t("Certified input height")) : null,
             item.height ? element("dd", {}, String(item.height)) : null,
-            item.block ? element("dt", {}, "Confirmed in block") : null,
-            item.block ? element("dd", {}, BigInt(item.block).toString()) : null,
-            element("dt", {}, t("Transaction ID")), element("dd", { className: copyTransaction ? "copy-fact" : "" },
+            item.block ? element("dt", {}, t("Confirmed in block")) : null,
+            item.block ? element("dd", {}, BigInt(item.block).toString()) : null);
+        const identity = element("dl", {}, element("dt", {}, t("Transaction ID")),
+            element("dd", { className: copyTransaction ? "copy-fact" : "" },
                 element("code", { className: "address" }, item.hash),
                 copyTransaction ? copyControl("Copy transaction ID", "Transaction ID copied.", item.hash) : null));
+        return element("div", {}, facts, copyTransaction ? identity : null,
+            element("details", {}, element("summary", {}, t("Transaction details")), details, copyTransaction ? null : identity));
     }
 
     function capacityReview() {
@@ -400,6 +481,7 @@ export function localWallet(root) {
                     } finally {
                         book = await load();
                         balances = {};
+                        balanceChecks = {};
                         if (visible && seed && screen === "capacity-review" && service.receipts(book).some(item => item.hash === plan.hash)) {
                             receiptId = plan.hash;
                             screen = "capacity-receipt";
@@ -419,6 +501,7 @@ export function localWallet(root) {
             } finally {
                 book = await load();
                 balances = {};
+                balanceChecks = {};
             }
         });
         const available = service.available(book.profile);
@@ -519,6 +602,7 @@ export function localWallet(root) {
         copyNotice.textContent = "";
         root.replaceChildren(...[banner, copyNotice, ...content].filter(Boolean));
         balanceReveal = null;
+        refreshBalancesWithPermission();
     }
 
     return {

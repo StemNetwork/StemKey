@@ -220,6 +220,9 @@
     <string name="connecting">Connecting</string>
     <string name="connecting_progress">Connecting…</string>
     <string name="checking_profile">Checking profile…</string>
+    <string name="node_choose_profile_file">Choose configuration file</string>
+    <string name="node_advanced">Advanced network settings</string>
+    <string name="node_import_changes_network">This configuration changes the network. Verify the network before saving.</string>
     <string name="import_network_profile">Import network profile</string>
     <string name="paste_network_profile">Paste network profile</string>
     <string name="network_profile">Network profile</string>
@@ -1512,4 +1515,18 @@
     <string name="swap_cancel_offer">Cancel offer</string>
     <string name="swap_expiry_height">Expires at block</string>
     <string name="ckb_light_sync_progress">Syncing CKB history · %1$s of %2$s blocks</string>
+    <string name="quick_send_invalid_recipient">Enter a valid CKB or Stem address.</string>
+    <string name="quick_send_empty_clipboard">Copy a recipient or payment request first.</string>
+    <string name="quick_send_options">Payment options</string>
+    <string name="activity_filter_action">Filters</string>
+    <string name="activity_advanced_search">Advanced search</string>
+    <string name="activity_genesis_allocation">Genesis allocation</string>
+    <string name="approval_website_requests">Website requests</string>
+    <string name="restore_other_methods">Other ways to restore</string>
+    <string name="review_from_account">From</string>
+    <string name="wallet_pending_requests_unlock">Unlock to review your requests.</string>
+    <string name="wallet_pending_requests_connect">Set up a wallet to review your requests.</string>
+    <string name="swap_open_offer_file">Choose file</string>
+    <string name="swap_offer_ready">Offer loaded. Review its amounts, fee and expiry before accepting.</string>
+    <string name="swap_offer_invalid">Paste a valid StemKey offer or choose its file.</string>
 </resources>

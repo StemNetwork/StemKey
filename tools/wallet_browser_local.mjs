@@ -97,9 +97,29 @@ try {
         if (!page.includes(text)) throw new Error(page.slice(0, 600));
         return true;
     });
+    const seeBalance = (chain, amount) => until(`${chain} balance ${amount}`, () =>
+        evaluate(`document.querySelector('[data-network="${chain}"] .wallet-ledger-amount')?.textContent.replace(/[^0-9.]/g, "") === ${JSON.stringify(amount)}`));
     async function click(text, within = "main") {
         const action = `(() => { const node = [...document.querySelectorAll(${JSON.stringify(within + " button")})].find(button => button.textContent === ${JSON.stringify(text)} && !button.disabled); if (!node) return false; node.click(); return true; })()`;
         await until(`button ${text}`, () => evaluate(action));
+    }
+    async function expand(label) {
+        await until(label, () => evaluate(`(() => {
+            const summary = [...document.querySelectorAll("main summary")].find(node => node.textContent === ${JSON.stringify(label)});
+            if (!summary) return false;
+            summary.parentElement.open = true;
+            return true;
+        })()`));
+    }
+    async function receiveAddress(chain) {
+        await expand("Receive");
+        return evaluate(`(() => {
+            const select = document.querySelector('[aria-label="Receive network"]');
+            if (![...select.options].some(option => option.value === ${JSON.stringify(chain)})) return null;
+            select.value = ${JSON.stringify(chain)};
+            select.dispatchEvent(new Event("change"));
+            return document.querySelector(".address-row code").textContent;
+        })()`);
     }
     async function fill(selector, value) {
         const found = await evaluate(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); if (!node) return false; node.value = ${JSON.stringify(value)}; return true; })()`);
@@ -169,18 +189,21 @@ try {
     await click("Import network profile");
     await file(profileFile);
     await click("Review networks");
+    await expand("Network identities");
     await see(profile.stem.genesis);
     await click("Save network profile");
+    await expand("Wallet tools");
     await click("Add account");
     await fill("main input", "Studio account");
     await click("Add account");
-    await see("Receive addresses");
-    const [ckb, stem] = await evaluate("[...document.querySelectorAll('.address-row code')].map(item => item.textContent)");
+    const stem = await receiveAddress("stem");
+    const ckb = await receiveAddress("ckb");
     const copyAddressButtons = await evaluate(`[...document.querySelectorAll(".address-row button")].map(button => {
         const { width, height } = button.getBoundingClientRect();
         return [button.getAttribute("aria-label"), width, height];
     })`);
-    assert.deepEqual(copyAddressButtons, (stem ? ["CKB", "Stem"] : ["CKB"]).map(chain => [`Copy ${chain} address`, 48, 48]));
+    assert.deepEqual(copyAddressButtons, [["Copy CKB address", 48, 48]]);
+    if (!testPayment) await see("Connect to see your balance");
     await capture("wallet");
     await copied('button[aria-label="Copy CKB address"]', "CKB address copied.", ckb);
 
@@ -194,8 +217,7 @@ try {
             return result.result;
         };
         assert.equal(ckb, testPayment.address);
-        await click("Load CKB balance");
-        await see("1000 CKB");
+        await seeBalance("ckb", "1000");
         assert.equal(await evaluate("document.documentElement.scrollHeight === innerHeight"), true);
         await capture("balance");
         await click("Send CKB");
@@ -209,9 +231,10 @@ try {
         await fill("#ckb-amount", "650");
         await click("Review payment");
         await see("Review CKB payment");
+        await expand("Transaction details");
         await see("349.99 CKB");
         assert.deepEqual((await readBook()).ckbReceipts, []);
-        const txid = await evaluate("document.querySelector('dd:last-child').textContent");
+        const txid = await evaluate("document.querySelector('main details dl:last-of-type dd:last-child').textContent");
         assert.match(txid, /^0x[a-f0-9]{64}$/);
         await capture("payment-review");
         await evaluate(`(() => {
@@ -271,8 +294,8 @@ try {
         await click("‹ Local wallet");
         await until("updated indexer", async () => (
             (await rpc("get_indexer_tip"))?.block_number === await rpc("get_tip_block_number")));
-        await click("Load CKB balance");
-        await see("349.99 CKB");
+        await click("Refresh balance");
+        await seeBalance("ckb", "349.99");
         await refresh();
         await see("Local wallet locked");
         await unlock(password);
@@ -281,11 +304,11 @@ try {
         await click("‹ Local wallet");
         const badProfile = join(output, "wrong-chain.json");
         await writeFile(badProfile, JSON.stringify({ ...profile, ckb: { ...profile.ckb, genesis: "0x" + "11".repeat(32) } }));
-        await click("Change network profile");
+        await click("Network settings");
         await file(badProfile);
         await click("Review networks");
         await click("Save network profile");
-        await click("Load CKB balance");
+        await click("Retry balance");
         await see("The node does not match the CKB genesis in this profile.");
         await writeFile(join(output, "payment.json"), JSON.stringify({ txid, wallet: saved, chain: included }, null, 2) + "\n");
         console.log(`Chromium confirmed ${txid}, verified both inputs, exact retry, change, persisted receipt, and wrong-chain rejection.`);
@@ -294,14 +317,10 @@ try {
     async function stemPayments() {
         assert.equal(stem, testPayment.address);
         const stemCard = "main [data-network=stem]";
-        const ckbCard = "main [data-network=ckb]";
         const readBook = () => evaluate("import(chrome.runtime.getURL('local-store.js')).then(module => module.load())");
-        await click("Load Stem balance");
-        await see("1000 CKB");
+        await seeBalance("stem", "1000");
         if (publicProfile.ckb.rpc) {
-            await click("Load CKB balance");
-            await until("CKB balance alongside Stem", () =>
-                evaluate(`document.querySelector(${JSON.stringify(ckbCard)}).innerText.includes('1000 CKB')`));
+            await seeBalance("ckb", "1000");
         }
         assert.equal(await evaluate("document.documentElement.scrollHeight === innerHeight"), true);
         await capture("balance");
@@ -326,10 +345,11 @@ try {
         await evaluate("void (window.fetch = normalFetch)");
         await click("Review payment");
         await see("Review Stem payment");
+        await expand("Transaction details");
         await see("Certified input height");
         await see("349.99 CKB");
         await capture("payment-review");
-        const txid = await evaluate("document.querySelector('dd:last-child').textContent");
+        const txid = await evaluate("document.querySelector('main details dl:last-of-type dd:last-child').textContent");
         assert.match(txid, /^0x[a-f0-9]{64}$/);
         await evaluate(`void (window.fetch = async (url, config) => {
             const response = await normalFetch(url, config);
@@ -391,8 +411,8 @@ try {
         await click("‹ Payment history");
         await capture("payment-history");
         await click("‹ Local wallet");
-        await click("Load Stem balance");
-        await see("349.99 CKB");
+        await click("Refresh balance", stemCard);
+        await seeBalance("stem", "349.99");
         await refresh();
         await see("Local wallet locked");
         await unlock(password);
@@ -403,6 +423,17 @@ try {
     }
 
     async function messages() {
+        assert.equal(await evaluate("document.querySelectorAll('#nav button').length"), 3);
+        await click("Approval inbox", "#nav");
+        await click("Contract requests", ".wallet-subnav");
+        await until("active contract requests", () =>
+            evaluate('document.querySelector(".wallet-subnav [aria-current=page]")?.dataset.walletSubpage === "contracts"'));
+        await click("Connections", "#nav");
+        await click("Website connections", ".wallet-subnav");
+        await until("active website connections", () =>
+            evaluate('document.querySelector(".wallet-subnav [aria-current=page]")?.dataset.walletSubpage === "websites"'));
+        await click("Local wallet", "#nav");
+        await see("Studio account");
         const proofs = [];
         async function record(chain, claims) {
             await click("Sign message");
@@ -419,6 +450,7 @@ try {
             return path;
         }
 
+        await expand("Wallet tools");
         await click("Review a message");
         const literal = "Confirm receipt of the workshop invoice.\nReference STUDIO-204\nExact spacing:  two spaces.";
         await fill("main textarea", literal);
@@ -441,6 +473,7 @@ try {
 
         const request = { ...createMessage(publicProfile, "stem", stem, "Confirm the workshop handoff.\nSupply desk · 16:30"),
             origin: "https://studio.example" };
+        await expand("Wallet tools");
         await click("Review a message");
         await fill("main section:nth-of-type(2) textarea", JSON.stringify(request));
         await click("Review imported request");
@@ -462,8 +495,8 @@ try {
         await unlock("incorrect browser password");
         await see("Incorrect password or damaged wallet");
         await unlock(password);
-        await see("Receive addresses");
-        assert.deepEqual(await evaluate("[...document.querySelectorAll('.address-row code')].map(item => item.textContent)"), [ckb, stem]);
+        assert.equal(await receiveAddress("ckb"), ckb);
+        assert.equal(await receiveAddress("stem"), stem);
         const saved = await evaluate("import(chrome.runtime.getURL('local-store.js')).then(module => module.load())");
         assert.equal(saved.accounts[1], "Studio account");
         assert.equal(saved.account, 1);
@@ -472,7 +505,7 @@ try {
         await evaluate("(() => { const now = Date.now; Date.now = () => now() + 301_000; try { window.dispatchEvent(new Event('pointerdown')); } finally { Date.now = now; } })()");
         await see("Local wallet locked");
         await unlock(password);
-        await see("Receive addresses");
+        await expand("Wallet tools");
         await click("Lock wallet");
         await see("Local wallet locked");
         await writeFile(join(output, "android-fixture.json"), JSON.stringify({ profile, proofs, account: 1 }));

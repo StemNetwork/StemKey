@@ -1424,7 +1424,10 @@ class WalletNativePaymentAssetsTest {
             val sentTag = "chain-CKB-$sent"
             val receivedTag = "chain-CKB-$received"
             fun openScriptSearch() {
-                compose.setActivityFiltersVisible(true)
+                activity.performScrollToNode(hasTestTag("activity-filters-toggle"))
+                tag("activity-filters-toggle")
+                activity.performScrollToNode(hasText("Advanced search"))
+                click("Advanced search")
                 activity.performScrollToNode(hasTestTag("activity-find-ckb-script"))
                 tag("activity-find-ckb-script")
             }
@@ -1692,63 +1695,59 @@ class WalletNativePaymentAssetsTest {
             compose.onNodeWithContentDescription("清除搜索").performSemanticsAction(SemanticsActions.OnClick)
             field("资产名称或 ID").assertIsDisplayed()
             compose.onNodeWithContentDescription("清除搜索").assertDoesNotExist()
-            compose.onNodeWithTag("asset-search-toggle").performScrollTo().assertTextContains("关闭搜索")
+            compose.onNodeWithTag("asset-search-toggle").performScrollTo().assertContentDescriptionEquals("关闭搜索")
             tag("asset-search-toggle")
             field("资产名称或 ID").assertDoesNotExist()
         }
     }
 
     @Test
-    fun unifiedAssetCreatorKeepsIndependentDraftsAndReturnsToTheAssetSearch() {
+    fun assetCreationKeepsSeparateDraftsAndReturnsToTheAssetSearch() {
         val accounts = WalletAccounts.initial.rename(0, "Workshop").add("Reserve").select(0)
         withWallet(nativeFixtureProfile("stemWatchHoldingsFixture"), accounts) { model, _, _ ->
             tag("asset-search-toggle", scroll = true)
             field("Asset name or ID").performTextReplacement("studio")
             field("Asset name or ID").performImeAction()
-            compose.onNodeWithTag("asset-create-action").performScrollTo().assertTextContains("Create").assertIsDisplayed()
+            compose.onNodeWithTag("asset-create-action").assertDoesNotExist()
             tag("asset-create-action", scroll = true)
-            compose.onNodeWithText("Create asset").assertIsDisplayed()
-            compose.onNodeWithText("Fungible token").assertIsSelected()
+            compose.onNodeWithText("Create token").assertIsDisplayed()
             field("Name").performScrollTo().performTextReplacement("Studio Notes")
             field("Symbol").performScrollTo().performTextReplacement("NOTE")
             field("Initial amount").performScrollTo().performTextReplacement("25")
             field("Cumulative cap").performScrollTo().performTextReplacement("100")
             hideAssetSearchKeyboard()
-            compose.onNodeWithText("Create asset").performScrollTo()
             capture("asset-create-token-dark-en")
+            compose.navigateUp("Assets", scroll = true)
 
-            click("Collectible", scroll = true)
+            field("Asset name or ID").assertTextContains("studio")
+            tag("asset-filter-collectibles", scroll = true)
+            tag("asset-create-action", scroll = true)
+            compose.onNodeWithText("Create collectible").assertIsDisplayed()
             field("Name").assertTextContains("", substring = false)
             field("Name").performScrollTo().performTextReplacement("Daybreak")
             field("Description").performScrollTo().performTextReplacement("An edition from the workshop.")
             hideAssetSearchKeyboard()
-            click("Fungible token", scroll = true)
-            field("Name").assertTextContains("Studio Notes")
-            field("Symbol").assertTextContains("NOTE")
-            field("Cumulative cap").assertTextContains("100")
-
-            click("Collectible", scroll = true)
-            field("Name").assertTextContains("Daybreak")
             compose.runOnUiThread { language.value = "zh-Hans"; dark.value = false }
-            compose.onNodeWithText("收藏品").assertIsSelected()
             field("描述").assertTextContains("An edition from the workshop.")
-            compose.onNodeWithText("创建资产").performScrollTo()
             capture("asset-create-collectible-light-zh")
             compose.navigateUp("资产", scroll = true)
             field("资产名称或 ID").assertTextContains("studio")
             compose.runOnUiThread { language.value = "en" }
-            tag("asset-filter-collectibles", scroll = true)
+
+            tag("asset-filter-tokens", scroll = true)
             tag("asset-create-action", scroll = true)
-            compose.onNodeWithText("Collectible").assertIsSelected()
-            field("Name").assertTextContains("Daybreak")
+            field("Name").assertTextContains("Studio Notes")
+            field("Symbol").assertTextContains("NOTE")
+            field("Cumulative cap").assertTextContains("100")
             compose.navigateUp("Assets", scroll = true)
 
+            tag("asset-filter-collectibles", scroll = true)
+            tag("asset-create-action", scroll = true)
+            field("Name").assertTextContains("Daybreak")
+            compose.navigateUp("Assets", scroll = true)
             compose.runOnUiThread { model.selectAccount(1) }
             await { compose.runOnUiThread { model.accounts.selectedIndex == 1 && !model.busy } }
             tag("asset-create-action", scroll = true)
-            compose.onNodeWithText("Fungible token").assertIsSelected()
-            field("Name").assertTextContains("", substring = false)
-            click("Collectible", scroll = true)
             field("Name").assertTextContains("", substring = false)
         }
     }
@@ -1760,6 +1759,7 @@ class WalletNativePaymentAssetsTest {
             tag("asset-create-action", scroll = true)
             field("Name").performScrollTo().performTextReplacement("Studio Notes")
             field("Symbol").performScrollTo().performTextReplacement("NOTE")
+            click("Creation options", scroll = true)
             field("Decimals").performScrollTo().performTextReplacement("100")
             val precisionError = "Enter a whole number from 0 to 38."
             field("Decimals").assertTextContains("100").assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, precisionError))
@@ -1789,8 +1789,10 @@ class WalletNativePaymentAssetsTest {
             field("名称").assertTextContains("Studio Notes")
             compose.navigateUp("资产", scroll = true)
             tag("asset-search-toggle", scroll = true)
-            compose.onNodeWithTag("asset-create-action").performScrollTo().assertTextContains("创建").assertIsDisplayed()
-            compose.onNodeWithTag("asset-search-toggle").performScrollTo().assertTextContains("关闭搜索")
+            compose.openAssetOptions()
+            compose.onNodeWithTag("asset-create-action").assertTextContains("创建代币").assertIsDisplayed()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("asset-search-toggle").performScrollTo().assertContentDescriptionEquals("关闭搜索")
             tag("asset-search-toggle")
             field("资产名称或 ID").assertDoesNotExist()
         }
@@ -1985,11 +1987,11 @@ class WalletNativePaymentAssetsTest {
             withWallet(profile) { model, _, _ ->
                 val token = compose.runOnUiThread { model.tokens.first() }
                 val tokenTag = "wallet-library-token-${token.id}"
-                val button = compose.onNodeWithTag("asset-refresh-action")
+                val button = compose.onNodeWithTag("asset-options")
                 val search = field("Asset name or ID")
                 fun state(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label)
                 fun waitForRefresh(label: String) {
-                    await { compose.onAllNodes(hasTestTag("asset-refresh-action") and state(label) and isEnabled()).fetchSemanticsNodes().size == 1 }
+                    await { compose.onAllNodes(hasTestTag("asset-options") and state(label) and isEnabled()).fetchSemanticsNodes().size == 1 }
                 }
                 tag("asset-search-toggle", scroll = true)
                 search.performTextReplacement(token.wrappedTypeHash)
@@ -2001,7 +2003,7 @@ class WalletNativePaymentAssetsTest {
                 setFixture(endpoint, "test_payment_token_delta", 100)
                 setFixture(endpoint, "test_stem_payment_token_delta", 200)
                 compose.onNodeWithTag(tokenTag).assertTextContains("CKB · 139.5 TKN").assertTextContains("Stem · 94.25 TKN")
-                button.assertContentDescriptionEquals("Refresh assets")
+                button.assertContentDescriptionEquals("Asset options")
                 tag("asset-refresh-action", scroll = true)
                 waitForRefresh("Assets refreshed")
                 compose.onNodeWithTag(tokenTag).assertIsSelected().assertTextContains("CKB · 140.5 TKN").assertTextContains("Stem · 96.25 TKN")
@@ -2012,7 +2014,7 @@ class WalletNativePaymentAssetsTest {
 
                 setFixture(endpoint, "test_watch_asset_failure", true)
                 compose.runOnUiThread { language.value = "zh-Hans"; dark.value = false }
-                button.performScrollTo().assertContentDescriptionEquals("刷新资产")
+                button.performScrollTo().assertContentDescriptionEquals("资产选项")
                 tag("asset-refresh-action")
                 waitForRefresh("部分资产刷新失败。")
                 compose.onNodeWithText("部分资产刷新失败。").assertIsDisplayed()
@@ -2050,14 +2052,14 @@ class WalletNativePaymentAssetsTest {
                 compose.onNodeWithText("Letterpress Proof").assertDoesNotExist()
                 search.assertTextContains("Letterpress")
                 setFixture(endpoint, "test_watch_stem_spore_spent", false)
-                await { compose.onAllNodes(hasTestTag("asset-refresh-action") and isEnabled()).fetchSemanticsNodes().size == 1 }
+                await { compose.onAllNodes(hasTestTag("asset-options") and isEnabled()).fetchSemanticsNodes().size == 1 }
                 tag("asset-refresh-action", scroll = true)
                 awaitText("Letterpress Proof")
                 search.assertTextContains("Letterpress")
                 awaitText("Workshop edition")
                 await {
                     val refreshed = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Assets refreshed")
-                    compose.onAllNodes(hasTestTag("asset-refresh-action") and refreshed and isEnabled()).fetchSemanticsNodes().size == 1
+                    compose.onAllNodes(hasTestTag("asset-options") and refreshed and isEnabled()).fetchSemanticsNodes().size == 1
                 }
                 capture("asset-refresh-collectible-dark-en")
             }
@@ -2271,59 +2273,32 @@ class WalletNativePaymentAssetsTest {
     }
 
     @Test
-    fun phoneAssetListsReturnToTheSameScrolledRowsAndKeepTheirOwnQueries() {
+    fun phoneAssetSearchReturnsToTheSameScrolledRowsAcrossCategories() {
         withWallet(nativeFixtureProfile("stemWatchHoldingsFixture"), heightLimit = 380) { _, _, _ ->
-            fun scrollPosition(tag: String): Float {
-                val scrollable = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
-                    hasAnyAncestor(hasTestTag(tag))
-                return compose.onNode(scrollable).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-            }
             val library = hasAnyAncestor(hasTestTag("wallet-asset-library"))
-            val token = compose.onNode(hasText("Studio Credit") and hasClickAction() and library)
-            awaitText("Studio Credit")
-            token.performScrollTo()
-            val before = token.getUnclippedBoundsInRoot().top
-            token.performSemanticsAction(SemanticsActions.OnClick)
-            compose.onNodeWithTag("asset-two-pane").assertDoesNotExist()
-            compose.navigateUp("Assets", scroll = true)
-            token.assertIsDisplayed()
-            assertEquals(before.value, token.getUnclippedBoundsInRoot().top.value, 1f)
-
-            click("Capped tokens on Stem", scroll = true)
-            field("Token name or Type hash").performScrollTo().performTextReplacement("studio")
+            fun openAndReturn(title: String, query: String) {
+                val match = hasText(title) and hasClickAction() and library
+                await { compose.onAllNodes(match).fetchSemanticsNodes().size == 1 }
+                val row = compose.onNode(match)
+                row.performScrollTo()
+                val position = row.getUnclippedBoundsInRoot().top
+                row.performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithTag("asset-two-pane").assertDoesNotExist()
+                compose.navigateUp("Assets", scroll = true)
+                field("Asset name or ID").assertTextContains(query)
+                row.assertIsDisplayed()
+                assertEquals(position.value, row.getUnclippedBoundsInRoot().top.value, 1f)
+            }
+            tag("asset-search-toggle", scroll = true)
+            val search = field("Asset name or ID")
+            search.performTextReplacement("studio")
             hideAssetSearchKeyboard()
-            val galleryToken = compose.onNode(hasText("Studio Credit") and hasClickAction() and
-                hasAnyAncestor(hasTestTag("wallet-capped-library")))
-            galleryToken.performScrollTo()
-            val tokenSpot = galleryToken.getUnclippedBoundsInRoot().top
-            val tokenScroll = scrollPosition("wallet-capped-library")
-            assertTrue(tokenScroll > 0f)
-            galleryToken.performSemanticsAction(SemanticsActions.OnClick)
-            compose.navigateUp("Capped tokens", scroll = true)
-            field("Token name or Type hash").assertTextContains("studio")
-            assertEquals(tokenSpot.value, galleryToken.getUnclippedBoundsInRoot().top.value, 1f)
-            assertEquals(tokenScroll, scrollPosition("wallet-capped-library"), 2f)
-            compose.navigateUp("Assets", scroll = true)
+            openAndReturn("Studio Credit", "studio")
 
             tag("asset-filter-collectibles", scroll = true)
-            click("Stem collectibles", scroll = true)
-            click("Held", scroll = true)
-            click("Search", scroll = true)
-            field("Collectible name or Type hash").performScrollTo().performTextReplacement("paper")
+            search.performTextReplacement("paper")
             hideAssetSearchKeyboard()
-            val artRow = hasText("Paper Study") and hasClickAction() and hasAnyAncestor(hasTestTag("wallet-native-collectibles"))
-            await { compose.onAllNodes(artRow).fetchSemanticsNodes().size == 1 }
-            val art = compose.onNode(artRow)
-            art.performScrollTo()
-            val artSpot = art.getUnclippedBoundsInRoot().top
-            val artScroll = scrollPosition("wallet-native-collectibles")
-            assertTrue(artScroll > 0f)
-            art.performSemanticsAction(SemanticsActions.OnClick)
-            compose.navigateUp("Stem collectibles", scroll = true)
-            field("Collectible name or Type hash").assertTextContains("paper")
-            compose.onNodeWithText("Held").assertIsSelected()
-            assertEquals(artSpot.value, art.getUnclippedBoundsInRoot().top.value, 1f)
-            assertEquals(artScroll, scrollPosition("wallet-native-collectibles"), 2f)
+            openAndReturn("Paper Study", "paper")
         }
     }
 
@@ -2679,7 +2654,7 @@ class WalletNativePaymentAssetsTest {
         awaitTag(collectibleTag)
         compose.runOnUiThread { language.value = "zh-Hans" }
         try {
-            awaitText("代币与藏品")
+            awaitText("收藏品")
             field("资产名称或 ID").assertTextContains(collectibleId)
             capture("library-collectibles-zh", live = true)
         } finally {
@@ -2836,6 +2811,10 @@ class WalletNativePaymentAssetsTest {
     }
 
     private fun tag(tag: String, scroll: Boolean = false) {
+        if (tag == "asset-create-action" || tag == "asset-refresh-action" || tag == "asset-filter-pinned") {
+            compose.chooseAssetOption(if (tag == "asset-filter-pinned") "asset-menu-pinned" else tag)
+            return
+        }
         val node = compose.onNodeWithTag(tag)
         if (scroll) node.performScrollTo()
         node.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)

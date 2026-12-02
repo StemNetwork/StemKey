@@ -95,8 +95,8 @@ internal class PaymentFieldFocus {
 }
 
 @Composable
-internal fun PaymentCorrection(message: String, field: PaymentFieldFocus, enabled: Boolean) {
-    WalletTextButton(onClick = field::request, enabled = enabled, icon = R.drawable.stemkey_ic_warning,
+internal fun PaymentCorrection(message: String, field: PaymentFieldFocus, enabled: Boolean, reveal: () -> Unit = {}) {
+    WalletTextButton(onClick = { reveal(); field.request() }, enabled = enabled, icon = R.drawable.stemkey_ic_warning,
         modifier = Modifier.fillMaxWidth().testTag("payment-fix-field")) {
         Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
         WalletGlyph(R.drawable.stemkey_ic_caret_right, 16.dp)

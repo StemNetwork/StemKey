@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -4186,9 +4187,9 @@ class WalletDevnetTest {
             model.loadActivity(ActivityChain.CKB, false, null)
         }.rows()
         if (profile.getJSONObject("ckb").has("light_client")) {
-            compose.onNodeWithTag("activity-search-toggle").performClick()
+            compose.onNodeWithTag("activity-filters-toggle").performClick()
             compose.onNodeWithTag("activity-filter-ckb").performClick()
-            compose.onNodeWithTag("activity-search-toggle").performClick()
+            compose.onNodeWithTag("activity-filters-toggle").performClick()
             val tags = rows.map { "chain-CKB-${it.effect.id}" }.toSet()
             val verifiedRow = SemanticsMatcher("verified CKB activity row") {
                 it.config.getOrElse(SemanticsProperties.TestTag) { "" } in tags
@@ -4799,9 +4800,9 @@ class WalletDevnetTest {
         await("token pinned in the current account") { asset.id in it.pinnedAssets(ShowcaseKind.TOKEN) }
         compose.navigateUp("Assets", scroll = true)
         compose.onNodeWithTag("wallet-field:Asset name or ID").assertTextContains(asset.id)
-        compose.onNodeWithTag("asset-filter-pinned").performScrollTo().performClick()
+        compose.chooseAssetOption("asset-menu-pinned")
         compose.onNodeWithTag(assetTag).assertIsDisplayed()
-        compose.onNodeWithTag("asset-search-toggle").assertTextContains("Close search").performClick()
+        compose.onNodeWithTag("asset-search-toggle").assertContentDescriptionEquals("Close search").performClick()
         val balances = hasText(" ${asset.symbol}", substring = true) and hasAnyAncestor(hasTestTag(assetTag))
         compose.waitUntil(conditionDescription = "both balances in the pinned token row", timeoutMillis = 30_000) {
             compose.onAllNodes(balances, useUnmergedTree = true).fetchSemanticsNodes().size == 2
@@ -5407,7 +5408,7 @@ class WalletDevnetTest {
         } finally { cover.delete() }
 
         compose.navigateUp("Assets", scroll = true)
-        compose.onNodeWithTag("asset-filter-pinned").performScrollTo().performClick()
+        compose.chooseAssetOption("asset-menu-pinned")
         compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag(tileTag)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(tileTag).assertIsDisplayed()
         captureShowcase("pinned-collectibles")
@@ -6253,8 +6254,8 @@ class WalletDevnetTest {
         await("wallet restore") { it.unlocked && !it.busy }
         tab("settings")
         compose.onNodeWithTag("settings-network").performScrollTo().performClick()
-        click("Paste network profile", scroll = true)
-        fill("Network profile", profile.toString())
+        click("Import network profile", scroll = true)
+        fill("Paste network profile", profile.toString())
         click("Verify and save profile", scroll = true)
         await("network identity checks") { !it.busy && it.account != null && it.profile?.toString() == profile.toString() }
         compose.navigateUp("More")

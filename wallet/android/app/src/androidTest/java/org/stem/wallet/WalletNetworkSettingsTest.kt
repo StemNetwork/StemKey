@@ -96,9 +96,8 @@ class WalletNetworkSettingsTest {
             await { model.unlocked && !model.busy }
             tap("wallet-tab-settings")
             tap("settings-network", scroll = true)
-            compose.onNode(hasText("Import a network profile to connect CKB and Stem.")).assertExists()
-            click("Paste network profile", scroll = true)
-            field("Network profile", before)
+            compose.onNodeWithTag("wallet-field:Paste network profile").assertExists()
+            field("Paste network profile", before)
             click("Verify and save profile", scroll = true)
             await { !model.busy && model.ckbBalance != null && model.stemBalance != null }
             compose.onNodeWithTag("wallet-field:Network profile").assertDoesNotExist()
@@ -107,6 +106,7 @@ class WalletNetworkSettingsTest {
             await { !model.busy && model.networkCheck?.passed == true }
             assertEquals(before, files.profile()?.toString())
 
+            click("Advanced network settings", scroll = true)
             field("CKB RPC URL", "$originalUrl/different-genesis")
             click("Check and save")
             await { !model.busy && model.networkCheck?.ckb == NodeCheckStatus.DIFFERENT_DEPLOYMENT }
@@ -146,10 +146,11 @@ class WalletNetworkSettingsTest {
             }
             assertStatus("ckb", "已验证")
             assertStatus("stem", "已验证")
+            click("高级网络设置", scroll = true)
             compose.onNodeWithTag("wallet-field:CKB RPC 网址").assertTextContains(updatedUrl)
             compose.onNodeWithTag("wallet-up-link").performScrollTo()
             capture("saved-zh")
-            compose.navigateUp("设置")
+            compose.navigateUp("更多")
             tap("wallet-tab-assets")
             compose.chooseAssetNetwork("send", "ckb")
             compose.onNodeWithTag("wallet-field:金额（CKB）").assertTextContains("128.5")

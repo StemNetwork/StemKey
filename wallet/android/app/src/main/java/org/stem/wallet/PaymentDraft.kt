@@ -96,7 +96,7 @@ internal data class PaymentDraftScope(val network: String, val account: Int, val
     }
 }
 
-internal enum class PaymentDraftOrigin { RECEIPT, REQUEST }
+internal enum class PaymentDraftOrigin { RECEIPT, REQUEST, SEND }
 
 internal data class PaymentDraftSlot(val id: String, val origin: PaymentDraftOrigin) : Serializable {
     fun encode() = JSONObject().put("id", id).put("origin", origin.name)
@@ -139,7 +139,7 @@ internal fun SavedPaymentDrafts(model: WalletModel, modifier: Modifier, open: (P
             val title = stringResource(when (scope.slot?.origin) {
                 PaymentDraftOrigin.REQUEST -> R.string.payment_draft_from_request
                 PaymentDraftOrigin.RECEIPT -> R.string.payment_draft_from_receipt
-                null -> R.string.payment_draft_new_payment
+                PaymentDraftOrigin.SEND, null -> R.string.payment_draft_new_payment
             })
             val summary = paymentDraftSummary(model, scope, draft.form)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

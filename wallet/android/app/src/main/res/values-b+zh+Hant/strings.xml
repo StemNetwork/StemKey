@@ -220,6 +220,9 @@
     <string name="connecting">正在連線</string>
     <string name="connecting_progress">正在連線…</string>
     <string name="checking_profile">正在檢查設定檔…</string>
+    <string name="node_choose_profile_file">選擇設定檔</string>
+    <string name="node_advanced">進階網路設定</string>
+    <string name="node_import_changes_network">此設定會切換網路。儲存前請核對網路。</string>
     <string name="import_network_profile">匯入網路設定檔</string>
     <string name="paste_network_profile">貼上網路設定檔</string>
     <string name="network_profile">網路設定檔</string>
@@ -1497,4 +1500,18 @@
     <string name="swap_cancel_offer">取消報價</string>
     <string name="swap_expiry_height">到期區塊</string>
     <string name="ckb_light_sync_progress">正在同步 CKB 歷史 · %1$s / %2$s 區塊</string>
+    <string name="quick_send_invalid_recipient">請輸入有效的 CKB 或 Stem 地址。</string>
+    <string name="quick_send_empty_clipboard">請先複製收款地址或付款請求。</string>
+    <string name="quick_send_options">付款選項</string>
+    <string name="activity_filter_action">篩選</string>
+    <string name="activity_advanced_search">進階搜尋</string>
+    <string name="activity_genesis_allocation">創世分配</string>
+    <string name="approval_website_requests">網站請求</string>
+    <string name="restore_other_methods">其他恢復方式</string>
+    <string name="review_from_account">付款帳戶</string>
+    <string name="wallet_pending_requests_unlock">解鎖後可核對待處理請求。</string>
+    <string name="wallet_pending_requests_connect">設定錢包後可核對待處理請求。</string>
+    <string name="swap_open_offer_file">選擇檔案</string>
+    <string name="swap_offer_ready">報價已匯入。接受前請核對金額、費用和有效期。</string>
+    <string name="swap_offer_invalid">請貼上有效的 StemKey 報價，或選擇報價檔案。</string>
 </resources>

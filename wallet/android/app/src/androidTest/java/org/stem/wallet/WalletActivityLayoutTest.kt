@@ -314,7 +314,7 @@ class WalletActivityLayoutTest {
 
             selectAccount("wallet-account-1")
             compose.onNodeWithTag("wallet-account-picker").assertTextContains("储蓄")
-            compose.onNodeWithTag("activity-search-toggle").assertTextContains("CKB", substring = true)
+            compose.onNodeWithTag("activity-filter-summary").assertTextContains("CKB", substring = true)
             assertSearch(workshop)
             expectNoMatches()
             compose.onNodeWithTag("chain-CKB-$workshop").assertDoesNotExist()
@@ -561,13 +561,13 @@ class WalletActivityLayoutTest {
             click("返回")
             awaitTag("wallet-activity")
             list.performScrollToNode(hasTestTag("activity-search-toggle"))
-            compose.onNodeWithTag("activity-search-toggle").assertTextContains("CKB", substring = true)
+            compose.onNodeWithTag("activity-filter-summary").assertTextContains("CKB", substring = true)
             list.performScrollToNode(hasTestTag(receiptTag))
             compose.onNodeWithTag(receiptTag).assertIsDisplayed()
             orient(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
             rapidActivityTabs()
             compose.onNodeWithTag("activity-list-pane").assertIsDisplayed()
-            compose.onNodeWithTag("activity-search-toggle").assertTextContains("CKB", substring = true)
+            compose.onNodeWithTag("activity-filter-summary").assertTextContains("CKB", substring = true)
         } finally {
             compose.runOnUiThread { compose.activity.requestedOrientation = originalOrientation }
             language("")

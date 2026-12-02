@@ -50,7 +50,17 @@ internal fun ComposeContentTestRule.navigateUp(destination: String, scroll: Bool
 
 internal fun ComposeContentTestRule.chooseAssetNetwork(action: String, chain: String) {
     onNodeWithTag("wallet-$action").performScrollTo().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+    if (action == "send") onNodeWithTag("wallet-send-options").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
     onNodeWithTag("wallet-$action-$chain").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+}
+
+internal fun ComposeContentTestRule.openAssetOptions() {
+    onNodeWithTag("asset-options").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+}
+
+internal fun ComposeContentTestRule.chooseAssetOption(tag: String) {
+    openAssetOptions()
+    onNodeWithTag(tag).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
 }
 
 internal fun ComposeContentTestRule.setActivityFiltersVisible(visible: Boolean) {
@@ -61,10 +71,15 @@ internal fun ComposeContentTestRule.setActivityFiltersVisible(visible: Boolean) 
 }
 
 internal fun ComposeContentTestRule.chooseActivityFilter(tag: String, keepOpen: Boolean = false) {
-    setActivityFiltersVisible(true)
-    onNodeWithTag("wallet-activity").performScrollToNode(hasTestTag(tag))
+    val list = onNodeWithTag("wallet-activity")
+    val toggle = "activity-filters-toggle"
+    list.performScrollToNode(hasTestTag(toggle))
+    if (onAllNodes(hasTestTag("activity-filters-panel")).fetchSemanticsNodes().isEmpty()) {
+        onNodeWithTag(toggle).performSemanticsAction(SemanticsActions.OnClick)
+    }
+    list.performScrollToNode(hasTestTag(tag))
     onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
-    if (!keepOpen) setActivityFiltersVisible(false)
+    if (!keepOpen) onNodeWithTag(toggle).performSemanticsAction(SemanticsActions.OnClick)
 }
 
 internal fun writeSporeTestCover(file: File): File {

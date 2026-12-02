@@ -42,14 +42,15 @@ import java.util.Locale
 @Composable
 internal fun Receive(chain: RecipientChain, address: String, profile: JSONObject?, accountName: String, modifier: Modifier,
     explorers: WalletExplorers, ckbTokens: List<CkbPaymentToken>, ckbTokenId: String?,
-    selectCkbToken: (String?) -> Unit, readOnly: Boolean = false, back: () -> Unit) {
+    selectCkbToken: (String?) -> Unit, readOnly: Boolean = false, selectNetwork: ((RecipientChain) -> Unit)? = null,
+    back: () -> Unit) {
     val tokens = if (chain == RecipientChain.CKB) ckbTokens else emptyList()
     val token = tokens.firstOrNull { it.id == ckbTokenId }
     var picking by rememberSaveable { mutableStateOf(false) }
     ReceiveAddress(chain, address, profile, accountName, modifier, assetSymbol = token?.symbol,
         backLabel = stringResource(R.string.back_assets), explorers = explorers, readOnly = readOnly,
         assetTypeHash = token?.id, requestToken = token?.paymentOption(),
-        chooseAsset = if (tokens.isNotEmpty()) ({ picking = true }) else null, back = back)
+        chooseAsset = if (tokens.isNotEmpty()) ({ picking = true }) else null, selectNetwork = selectNetwork, back = back)
     if (picking && tokens.isNotEmpty()) ReceiveAssetPicker(tokens, token?.id, dismiss = { picking = false }) { id ->
         selectCkbToken(id)
         picking = false
@@ -92,18 +93,19 @@ private fun ReceiveAssetPicker(tokens: List<CkbPaymentToken>, selectedId: String
 internal fun ReceiveAddress(chain: RecipientChain, address: String, profile: JSONObject?, accountName: String,
     modifier: Modifier, assetSymbol: String? = null, backLabel: String? = null, explorers: WalletExplorers? = null,
     readOnly: Boolean = false, assetTypeHash: String? = null, requestToken: PaymentAssetOption? = null,
-    chooseAsset: (() -> Unit)? = null, back: () -> Unit) {
+    chooseAsset: (() -> Unit)? = null, selectNetwork: ((RecipientChain) -> Unit)? = null, back: () -> Unit) {
     val genesis = profile?.optJSONObject(chain.profileKey)?.optString("genesis")
     key(chain, genesis, address, assetSymbol, assetTypeHash, requestToken?.decimals, readOnly) {
         ReceiveAddressPage(chain, address, profile, accountName, modifier, assetSymbol, backLabel, explorers, readOnly,
-            assetTypeHash, requestToken, chooseAsset, back)
+            assetTypeHash, requestToken, chooseAsset, selectNetwork, back)
     }
 }
 
 @Composable
 private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: JSONObject?, accountName: String,
     modifier: Modifier, assetSymbol: String?, backLabel: String?, explorers: WalletExplorers?, readOnly: Boolean,
-    assetTypeHash: String?, requestToken: PaymentAssetOption?, chooseAsset: (() -> Unit)?, back: () -> Unit) {
+    assetTypeHash: String?, requestToken: PaymentAssetOption?, chooseAsset: (() -> Unit)?,
+    selectNetwork: ((RecipientChain) -> Unit)?, back: () -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val locale = walletLocale()
@@ -302,7 +304,12 @@ private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: 
             }
         }) else null
         Page(Modifier.fillMaxSize(), footer = fixedActions, compact = wide) {
-            PageHeading(title, contextLine, backText, back = back)
+            PageHeading(if (selectNetwork == null) title else stringResource(R.string.receive),
+                if (selectNetwork == null) contextLine else accountName, backText, back = back)
+            if (selectNetwork != null) FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (network in RecipientChain.entries) WalletFilterChip(network == chain, { selectNetwork(network) },
+                    label = { Text(network.label) }, modifier = Modifier.testTag("wallet-receive-${network.profileKey}"))
+            }
             if (wide) Row(Modifier.fillMaxWidth().testTag("wallet-receive-wide"), horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.Top) {
                 renderQr(Modifier.width(wideQrSize))

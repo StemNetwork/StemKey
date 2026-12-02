@@ -41,8 +41,16 @@ export function walletRpc(endpoint, network, limit = 4 * 1024 * 1024) {
     };
 }
 
-export async function allowWalletRpc(endpoint, network) {
+function walletRpcPermission(endpoint, network) {
     const url = walletRpcUrl(endpoint, network);
-    const origins = [`${url.protocol}//${url.hostname}/*`];
-    if (!await chrome.permissions.request({ origins })) throw new Error(`Allow access to the ${network} node to continue.`);
+    return { origins: [`${url.protocol}//${url.hostname}/*`] };
+}
+
+export function hasWalletRpcAccess(endpoint, network) {
+    return chrome.permissions.contains(walletRpcPermission(endpoint, network));
+}
+
+export async function allowWalletRpc(endpoint, network) {
+    const permission = walletRpcPermission(endpoint, network);
+    if (!await chrome.permissions.request(permission)) throw new Error(`Allow access to the ${network} node to continue.`);
 }

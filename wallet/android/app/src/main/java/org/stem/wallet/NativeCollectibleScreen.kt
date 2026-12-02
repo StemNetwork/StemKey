@@ -432,6 +432,7 @@ internal fun CollectibleEditor(model: WalletModel, modifier: Modifier, operation
         if (editing) {
             if (staleEdit) Alert(stringResource(R.string.collectible_edit_draft_stale))
             if (editScope != null && model.collectibleEditStorageIssue) Alert(stringResource(R.string.collectible_edit_draft_storage))
+            Field(stringResource(R.string.collectible_name), metadata.name, { value -> updateMetadata { copy(name = value.take(96)) } }, enabled = canEditMetadata)
             val replacement = metadata.image
             if (replacement != null && replacement != "0x") ArtworkBytes(replacement, metadata.name, Modifier.fillMaxWidth().height(142.dp))
             else if (replacement == null && asset?.imageSize?.let { it > 0 } == true) NativeArtworkPreview(asset, Modifier.fillMaxWidth().height(142.dp))
@@ -444,7 +445,6 @@ internal fun CollectibleEditor(model: WalletModel, modifier: Modifier, operation
                     Text(stringResource(R.string.artwork_remove))
                 }
             }
-            Field(stringResource(R.string.collectible_name), metadata.name, { value -> updateMetadata { copy(name = value.take(96)) } }, enabled = canEditMetadata)
             Field(stringResource(R.string.collectible_description), metadata.description,
                 { value -> updateMetadata { copy(description = value.take(2048)) } }, lines = 3, enabled = canEditMetadata)
             DetailsDisclosure(stringResource(R.string.collectible_properties)) {

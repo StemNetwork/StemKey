@@ -12,7 +12,13 @@ const main = document.querySelector("#main");
 const nav = document.querySelector("#nav");
 document.documentElement.lang = contractLanguage;
 const links = [["local", t("localWallet"), "wallet"], ["inbox", t("approvalInbox"), "tray"],
-    ["contracts", t("title"), "file-code"], ["devices", t("pairedDevices"), "devices"], ["websites", t("websiteConnections"), "browser"]];
+    ["devices", t("manageConnections"), "devices"]];
+const relatedPages = {
+    inbox: [["inbox", t("spaceApprovals")], ["contracts", t("title")]],
+    devices: [["devices", t("pairedDevices")], ["websites", t("websiteConnections")]],
+};
+const sectionFor = destination => destination === "contracts" ? "inbox" : destination === "websites" ? "devices" : destination;
+const currentTab = destination => navigation.get(sectionFor(destination)).tab;
 nav.setAttribute("aria-label", t("walletTools"));
 const navigation = new Map(links.map(([id, label, icon]) => {
     const glyph = walletIcon(icon);
@@ -23,7 +29,7 @@ nav.replaceChildren(...Array.from(navigation.values(), ({ tab }) => tab));
 const pageMotion = walletPageMotion(main);
 const lastPage = sessionStorage.getItem("stem-wallet-page");
 let view;
-let page = links.some(([id]) => id === lastPage) ? lastPage : "local";
+let page = lastPage && navigation.has(sectionFor(lastPage)) ? lastPage : "local";
 let renderedPage;
 let pageVisit = 0;
 let renderedDetail = null;
@@ -345,8 +351,8 @@ function websitesPage() {
                 element("div", {}, element("strong", {}, site.origin),
                     element("div", { className: "label" }, book.peers.find(peer => peer.id === site.peer)?.name)),
                 button("Remove website", () => action(() => devices.removeWebsite(site.origin), "Website removed."), "destructive", false, "link-break"))))) : null,
-        card("Extension ID", field("For websites integrating with StemKey",
-            element("input", { readOnly: true, value: chrome.runtime.id }))),
+        element("details", { className: "card" }, element("summary", {}, "Developer details"),
+            field("Extension ID", element("input", { readOnly: true, value: chrome.runtime.id }))),
     ];
 }
 
@@ -360,7 +366,10 @@ function navigate(destination) {
     transferDesk.close();
     error = notice = "";
     draw(true);
-    if (focusFollows) navigation.get(destination).tab.focus({ preventScroll: true });
+    if (focusFollows) {
+        const target = main.querySelector('[data-wallet-subpage][aria-current="page"]') ?? currentTab(destination);
+        target.focus({ preventScroll: true });
+    }
 }
 
 function draw(force = false) {
@@ -373,9 +382,10 @@ function draw(force = false) {
         pageMotion.settle();
         main.lang = page === "contracts" ? contractLanguage : "";
         for (const [id, { tab, glyph, icon }] of navigation) {
-            if (page === id) tab.setAttribute("aria-current", "page");
+            const current = sectionFor(page) === id;
+            if (current) tab.setAttribute("aria-current", "page");
             else tab.removeAttribute("aria-current");
-            glyph.style.setProperty("--glyph", `url("icons/${icon}${page === id ? "-fill" : ""}.svg")`);
+            glyph.style.setProperty("--glyph", `url("icons/${icon}${current ? "-fill" : ""}.svg")`);
         }
         if (page === "local") {
             main.replaceChildren(caption("Opening the local wallet…"));
@@ -413,7 +423,16 @@ function draw(force = false) {
         const opener = document.activeElement;
         returnToList = { x: scrollX, y: scrollY, key: opener?.matches(":focus-visible") ? opener.dataset.detailOpener : null };
     }
-    main.replaceChildren(...content.filter(Boolean));
+    const related = relatedPages[sectionFor(page)];
+    const subnavigation = related && !detail && !transferDesk.active ? element("nav", { className: "wallet-subnav" },
+        ...related.map(([destination, label]) => {
+            const button = element("button", { type: "button", onclick: () => navigate(destination) }, label);
+            button.dataset.walletSubpage = destination;
+            if (page === destination) button.setAttribute("aria-current", "page");
+            return button;
+        })) : null;
+    if (subnavigation) subnavigation.setAttribute("aria-label", currentTab(page).textContent);
+    main.replaceChildren(...[subnavigation, ...content].filter(Boolean));
     if (detail !== renderedDetail) {
         renderedDetail = detail;
         if (detail != null) pageMotion.enterDetail();
@@ -425,7 +444,7 @@ function draw(force = false) {
                 window.scrollTo(x, y);
                 if (key) {
                     const opener = main.querySelector(`[data-detail-opener="${CSS.escape(key)}"]`);
-                    (opener ?? navigation.get(page).tab).focus({ preventScroll: true });
+                    (opener ?? currentTab(page)).focus({ preventScroll: true });
                 }
             }
         }

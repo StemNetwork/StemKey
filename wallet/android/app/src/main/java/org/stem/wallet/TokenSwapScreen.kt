@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -62,12 +61,12 @@ internal fun newSwapSalt(): String {
     }
 }
 
-private enum class SwapPage { TAKE, POST, OFFERS }
+private enum class SwapPage { HOME, TAKE, POST, OFFERS }
 
 @Composable
 internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: String?, openedPosted: () -> Unit,
     close: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf(SwapPage.TAKE) }
+    var page by rememberSaveable { mutableStateOf(SwapPage.HOME) }
     var giveId by rememberSaveable { mutableStateOf<String?>(null) }
     var wantId by rememberSaveable { mutableStateOf<String?>(null) }
     var giveAmount by rememberSaveable { mutableStateOf("") }
@@ -88,9 +87,10 @@ internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: Str
     val inventory = rememberAssetInventory(model, page == SwapPage.POST, 0, load = model::cappedTokens)
     val available = inventory.rows
     val held = available.filter { it.balance != "0" }
-    val give = held.firstOrNull { it.id == giveId }
+    val give = if (giveId == null) held.singleOrNull { it.id != wantId } else held.firstOrNull { it.id == giveId }
     val wantedOptions = (available + remoteTokens).distinctBy(CappedToken::id)
-    val want = wantedOptions.firstOrNull { it.id == wantId }
+    val want = if (wantId == null) wantedOptions.singleOrNull { it.id != give?.id } else wantedOptions.firstOrNull { it.id == wantId }
+    val savedOffers = model.activeReceipts().filter { it.action == Action.STEM_TOKEN_OFFER && it.rejected == null && it.swap != null }
     LaunchedEffect(remoteHolder) {
         val address = remoteHolder
         remoteTokens = emptyList()
@@ -107,13 +107,30 @@ internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: Str
         }
     }
     val offer = remember(input) { runCatching { JSONObject(input) }.getOrNull() }
+    fun open(next: SwapPage) {
+        focus.clearFocus()
+        page = next
+        copied = null
+        error = null
+        model.dismissError()
+    }
+    fun back() {
+        if (page == SwapPage.HOME) close() else open(SwapPage.HOME)
+    }
+    fun importOffer(value: String) {
+        input = value.take(4096)
+        error = if (AssetSeed.read(runCatching { JSONObject(input) }.getOrNull()?.optJSONObject("out_point")) == null)
+            context.getString(R.string.swap_offer_invalid) else null
+        model.dismissError()
+    }
+    val importFromFile = rememberWalletFile(4096, ::importOffer, { error = it })
     LaunchedEffect(posted) {
         if (posted != null) {
-            page = SwapPage.OFFERS
+            open(SwapPage.OFFERS)
             openedPosted()
         }
     }
-    BackHandler(enabled) { close() }
+    BackHandler(enabled) { back() }
     Page(modifier.testTag("wallet-token-swap"), footer = when (page) {
         SwapPage.TAKE -> ({
             val point = offer?.optJSONObject("out_point")
@@ -137,25 +154,50 @@ internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: Str
                     salt = newSwapSalt()))
             }
         })
-        SwapPage.OFFERS -> null
+        SwapPage.HOME, SwapPage.OFFERS -> null
     }) {
-        PageHeading(stringResource(R.string.token_swap), "Stem", stringResource(R.string.back_assets), enabled = enabled, back = close)
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val labels = listOf(R.string.swap_take_offer, R.string.swap_post_offer, R.string.swap_your_offers)
-            for ((candidate, label) in SwapPage.entries.zip(labels)) {
-                WalletFilterChip(page == candidate, onClick = {
-                    focus.clearFocus()
-                    page = candidate
-                    copied = null
-                    error = null
-                    model.dismissError()
-                }, label = { Text(stringResource(label)) }, enabled = enabled)
-            }
+        val title = when (page) {
+            SwapPage.HOME -> R.string.token_swap
+            SwapPage.TAKE -> R.string.swap_take_offer
+            SwapPage.POST -> R.string.swap_post_offer
+            SwapPage.OFFERS -> R.string.swap_your_offers
         }
+        PageHeading(stringResource(title), "Stem",
+            stringResource(if (page == SwapPage.HOME) R.string.back_assets else R.string.token_swap), enabled = enabled, back = ::back)
         when (page) {
+            SwapPage.HOME -> {
+                PreferenceRow(stringResource(R.string.swap_take_offer), enabled = enabled, icon = R.drawable.stemkey_ic_clipboard) {
+                    open(SwapPage.TAKE)
+                }
+                PreferenceRow(stringResource(R.string.swap_post_offer), enabled = enabled, icon = R.drawable.stemkey_ic_plus) {
+                    open(SwapPage.POST)
+                }
+                if (savedOffers.isNotEmpty()) PreferenceRow(stringResource(R.string.swap_your_offers), enabled = enabled,
+                    icon = R.drawable.stemkey_ic_list_bullets) { open(SwapPage.OFFERS) }
+            }
             SwapPage.TAKE -> {
-                Field(copyLabel, input, { input = it.take(4096); model.dismissError() }, lines = 3,
-                    enabled = enabled, isError = input.isNotBlank() && offer == null, identifier = true)
+                if (offer != null && AssetSeed.read(offer.optJSONObject("out_point")) != null) {
+                    Text(stringResource(R.string.swap_offer_ready), color = MaterialTheme.colorScheme.tertiary,
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                WalletActionPair(stringResource(R.string.paste), stringResource(R.string.swap_open_offer_file), withIcons = true,
+                    first = { width ->
+                        WalletSecondaryButton(onClick = {
+                            val pasted = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                                ?.getItemAt(0)?.text?.toString().orEmpty()
+                            importOffer(pasted)
+                        }, modifier = width, enabled = enabled, icon = R.drawable.stemkey_ic_clipboard) {
+                            Text(stringResource(R.string.paste))
+                        }
+                    }, second = { width ->
+                        WalletSecondaryButton(importFromFile, width, enabled = enabled, icon = R.drawable.stemkey_ic_file_arrow_up) {
+                            Text(stringResource(R.string.swap_open_offer_file))
+                        }
+                    })
+                DetailsDisclosure(copyLabel) {
+                    Field(copyLabel, input, ::importOffer, lines = 3,
+                        enabled = enabled, isError = input.isNotBlank() && offer == null, identifier = true)
+                }
             }
             SwapPage.POST -> {
                 when {
@@ -166,7 +208,7 @@ internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: Str
                         SwapTokenChoice(R.string.swap_give, held.filter { it.id != wantId }, give, enabled) { giveId = it.id }
                         Field(stringResource(R.string.swap_give_amount), giveAmount, { giveAmount = it.take(80) },
                             type = KeyboardType.Decimal, enabled = enabled)
-                        SwapTokenChoice(R.string.swap_get, wantedOptions.filter { it.id != giveId }, want, enabled) { wantId = it.id }
+                        SwapTokenChoice(R.string.swap_get, wantedOptions.filter { it.id != give?.id }, want, enabled) { wantId = it.id }
                         DetailsDisclosure(stringResource(R.string.swap_find_token)) {
                             Field(stringResource(R.string.stem_recipient), otherAddress, { otherAddress = it.take(160); error = null },
                                 enabled = enabled, identifier = true)
@@ -185,9 +227,8 @@ internal fun TokenSwapScreen(model: WalletModel, modifier: Modifier, posted: Str
                 }
             }
             SwapPage.OFFERS -> {
-                val offers = model.activeReceipts().filter { it.action == Action.STEM_TOKEN_OFFER && it.rejected == null && it.swap != null }
-                if (offers.isEmpty()) Text(stringResource(R.string.swap_no_offers), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                for (post in offers) key(post.id) {
+                if (savedOffers.isEmpty()) Text(stringResource(R.string.swap_no_offers), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                for (post in savedOffers) key(post.id) {
                     val terms = remember(post.swap) { JSONObject(checkNotNull(post.swap)) }
                     val point = terms.getJSONObject("out_point")
                     val label = swapAmount(terms.getJSONObject("pay")) + " → " + swapAmount(terms.getJSONObject("receive"))

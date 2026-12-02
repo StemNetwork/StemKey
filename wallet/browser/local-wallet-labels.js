@@ -1,6 +1,17 @@
 const chinese = /^zh(?:-|$)/i.test(navigator.language);
 
 const labels = {
+    "Total debited": "总扣款",
+    "Transaction details": "交易详情",
+    "Network settings": "网络设置",
+    "Network identities": "网络身份",
+    "Receive network": "收款网络",
+    "Receive": "收款",
+    "Wallet tools": "钱包工具",
+    "Payment options": "付款选项",
+    "Connect network": "连接网络",
+    "Connect to see your balance": "连接后查看余额",
+    "Retry balance": "重新查询余额",
     "‹ Local wallet": "‹ 本地钱包",
     "‹ Edit payment": "‹ 编辑转账",
     "‹ Payment history": "‹ 转账记录",

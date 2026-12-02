@@ -72,9 +72,8 @@ internal fun ReviewSigningAccount(model: WalletModel, signer: ReviewedSigner) {
     val network = "${signer.networkName} · ${signer.chain.label}"
     val title = stringResource(R.string.review_signing_account)
     var expanded by remember(signer) { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
-        PreferenceRow(title, "$name · ${signer.chain.label}", !model.busy, "review-signing-account", R.drawable.stemkey_ic_user_circle) { expanded = true }
-    }
+    PreferenceRow(stringResource(R.string.review_from_account), "$name · ${signer.chain.label}", !model.busy,
+        "review-signing-account", R.drawable.stemkey_ic_user_circle) { expanded = true }
     if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -127,9 +126,10 @@ internal fun PaymentReviewOverview(model: WalletModel, plan: Plan, payment: Paym
     }
     HorizontalDivider(color = colors.outlineVariant)
     val funding = checkNotNull(payment.funding)
-    PaymentFundingSection(funding)
+    funding.details?.mode?.let { ReviewRow(stringResource(R.string.funding_selection_method), stringResource(it.label)) }
     DetailsDisclosure(stringResource(R.string.transaction_details)) {
         ReviewRow(stringResource(R.string.change_returned), ckb(funding.change))
+        PaymentFundingSection(funding, expanded = true)
         if (batch != null) {
             PaymentBatchChange(batch)
             BatchAssetIdentifiers(batch, payment.assets)
@@ -170,13 +170,13 @@ internal fun PaymentTokenDetails(token: TokenTransfer?, payment: PaymentAccounti
 }
 
 @Composable
-internal fun PaymentFundingSection(funding: PaymentFunding) {
+internal fun PaymentFundingSection(funding: PaymentFunding, expanded: Boolean = false) {
     val count = funding.inputOutpoints.size
     val summary = pluralStringResource(R.plurals.funding_used_count, count, count)
     val details = funding.details
     val locale = walletLocale()
     fun ckb(units: BigInteger) = "${localizedDecimal(capacity(units.toString()), locale)} CKB"
-    DetailsDisclosure(stringResource(R.string.funding_cells), summary) {
+    val facts: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (details != null) {
             val method = stringResource(details.mode?.label ?: R.string.funding_automatic)
             ReviewRow(stringResource(R.string.funding_selection_method), method)
@@ -205,6 +205,12 @@ internal fun PaymentFundingSection(funding: PaymentFunding) {
             }
         }
     }
+    if (expanded) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(summary, style = MaterialTheme.typography.titleSmall)
+            facts()
+        }
+    } else DetailsDisclosure(stringResource(R.string.funding_cells), summary, content = facts)
 }
 
 @Composable

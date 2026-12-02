@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,7 @@ internal sealed interface ActivityListItem {
 
     data class Chain(val indexed: IndexedActivity, val walletReceipt: Receipt? = null) : ActivityListItem {
         override val key get() = activityRowKey(indexed.chain, indexed.effect.id)
-        override val timestamp get() = indexed.effect.timestampMs
+        override val timestamp get() = indexed.effect.timestampMs?.takeIf { it > 0 }
         override val directionUnresolved get() = indexed.effect.directionUnresolved
     }
 }
@@ -367,6 +368,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     val lightScan = historiesForAsset.lightSync[ckbScope]
     val ckbProgress = lightScan ?: ckbLightProgress
     val ckbSyncing = ckbProgress != null && ActivityChain.CKB in chains
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val pendingOnly = canFilterPending && state.pendingOnly
     val query = state.transactionId
     val hasFilters = (fixedChain == null && asset?.fixedChain == null && state.chain != null) ||
@@ -450,7 +452,9 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
             else -> focus.clearFocus()
         }
     }
-    BackHandler(enabled = state.showSearch && selectedKey == null, onBack = ::closeSearch)
+    BackHandler(enabled = (state.showSearch || filtersOpen) && selectedKey == null) {
+        if (state.showSearch) closeSearch() else filtersOpen = false
+    }
     LaunchedEffect(historiesForAsset, selected, allAccounts, connected, pendingOnly, query, editing, direction,
         state.searchPaused, refreshRequest, retryChain, ckbSyncing) {
         if (connected && !pendingOnly) coroutineScope {
@@ -499,11 +503,9 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     val histories = if (pendingOnly) emptyList() else chains.mapNotNull { historiesForAsset.history[allAccounts to it] }
     val indexed = remember(histories) { histories.flatMap(ChainHistory::rows) }
     val entries = remember(local, indexed, selected, direction, query, activeAsset, editing, allAccounts, pendingOnly) {
-        if (!editing) {
-            val scoped = if (pendingOnly) local.filter(Receipt::pending) else local
-            val receipts = if (activeAsset == null) scoped else scoped.filter(activeAsset::receiptMatches)
-            activityItems(receipts, indexed, selected, direction, query, allAccounts, preferIndexed = activeAsset != null, asset = activeAsset)
-        } else emptyList()
+        val scoped = if (pendingOnly) local.filter(Receipt::pending) else local
+        val receipts = if (activeAsset == null) scoped else scoped.filter(activeAsset::receiptMatches)
+        activityItems(receipts, indexed, selected, direction, query, allAccounts, preferIndexed = activeAsset != null, asset = activeAsset)
     }
     val initialLoad = connected && chains.any { chain ->
         val key = allAccounts to chain
@@ -540,8 +542,9 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                     stringResource(if (recheckBalance == null) R.string.refresh else R.string.activity_recheck_account))
             }
         }, extraItems = {
-            if (ckbSyncing && !pendingOnly && ckbProgress != null) item(key = "ckb-light-sync") {
-                Text(stringResource(R.string.ckb_light_sync_progress, ckbProgress.first, ckbProgress.second),
+            if (ckbSyncing && !pendingOnly) item(key = "ckb-light-sync") {
+                val (processed, tip) = checkNotNull(ckbProgress)
+                Text(stringResource(R.string.ckb_light_sync_progress, processed, tip),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (editing && draftId != null) item(key = "activity-transaction-choice") {
@@ -574,42 +577,30 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
             val summary = listOfNotNull(selected?.label ?: stringResource(R.string.all_chains), scope,
                 directionText(direction).takeIf { direction != ActivityDirection.ANY },
                 if (pendingOnly) stringResource(R.string.receipt_pending) else null)
-            val expanded = stringResource(if (state.showSearch) R.string.activity_filters_open else R.string.activity_filters_closed)
-            val toggleLabel = stringResource(if (state.showSearch) R.string.activity_close_filters else R.string.activity_search_filters)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).heightIn(min = ControlHeight).testTag("activity-search-toggle").clip(ControlShape)
-                    .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = ::toggleSearch)
-                    .semantics { stateDescription = expanded }.padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WalletGlyph(R.drawable.stemkey_ic_magnifying_glass, 18.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.activity_filters), style = MaterialTheme.typography.labelLarge)
-                        Text(summary.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    WalletGlyph(if (state.showSearch) R.drawable.stemkey_ic_caret_up else R.drawable.stemkey_ic_caret_down, 16.dp)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                WalletTextButton(onClick = ::toggleSearch, modifier = Modifier.testTag("activity-search-toggle"),
+                    icon = if (state.showSearch) R.drawable.stemkey_ic_x else R.drawable.stemkey_ic_magnifying_glass) {
+                    Text(stringResource(if (state.showSearch) R.string.close_search else R.string.search))
+                }
+                val filterState = stringResource(if (filtersOpen) R.string.activity_filters_open else R.string.activity_filters_closed)
+                WalletTextButton(onClick = { filtersOpen = !filtersOpen; focus.clearFocus() },
+                    modifier = Modifier.testTag("activity-filters-toggle").semantics { stateDescription = filterState },
+                    icon = if (filtersOpen) R.drawable.stemkey_ic_caret_up else R.drawable.stemkey_ic_caret_down) {
+                    Text(stringResource(R.string.activity_filter_action))
                 }
                 if (hasFilters) WalletTextButton(onClick = {
                     state.clearFilters()
+                    filtersOpen = false
                     finishSearch()
                 }, modifier = Modifier.testTag("activity-clear-filters")) {
                     Text(stringResource(R.string.activity_clear_filters))
                 }
             }
+            if (hasFilters || allAccounts) Text(summary.joinToString(" · "), Modifier.testTag("activity-filter-summary"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             if (state.showSearch) {
                 Column(Modifier.fillMaxWidth().testTag("activity-search-panel").padding(bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (fixed == null) ActivityChoices {
-                        ActivityChip(stringResource(R.string.all_chains), selected == null, { state.chain = null }, tag = "activity-filter-any")
-                        for (chain in ActivityChain.entries) {
-                            ActivityChip(chain.label, selected == chain, { state.chain = chain }, tag = "activity-filter-${chain.name.lowercase()}")
-                        }
-                    } else Text(fixed.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (multipleAccounts) ActivityChoices {
-                        ActivityChip(stringResource(R.string.this_account), !allAccounts, { state.allAccounts = false }, tag = "activity-scope-current")
-                        ActivityChip(stringResource(R.string.all_accounts), allAccounts, { state.allAccounts = true }, tag = "activity-scope-all")
-                    }
                     Field(stringResource(R.string.activity_find), draft, { state.searchText = it.take(MAX_ACTIVITY_SEARCH_LENGTH + 1) },
                         autoCorrect = false, onSearch = ::submitSearch, isError = draftTooLong,
                         leadingIcon = R.drawable.stemkey_ic_magnifying_glass,
@@ -622,12 +613,20 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                     }
                     if (issue != null) Text(issue, color = if (draftTooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
-                    if (canUseCkbScript) WalletTextButton(onClick = {
-                        focus.clearFocus()
-                        keyboard?.hide()
-                        enteringCkbScript = true
-                    }, icon = R.drawable.stemkey_ic_clipboard_text, modifier = Modifier.testTag("activity-find-ckb-script")) {
-                        Text(stringResource(R.string.activity_find_ckb_script))
+                }
+            }
+            if (filtersOpen) {
+                Column(Modifier.fillMaxWidth().testTag("activity-filters-panel").padding(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fixed == null) ActivityChoices {
+                        ActivityChip(stringResource(R.string.all_chains), selected == null, { state.chain = null }, tag = "activity-filter-any")
+                        for (chain in ActivityChain.entries) {
+                            ActivityChip(chain.label, selected == chain, { state.chain = chain }, tag = "activity-filter-${chain.name.lowercase()}")
+                        }
+                    } else Text(fixed.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (multipleAccounts) ActivityChoices {
+                        ActivityChip(stringResource(R.string.this_account), !allAccounts, { state.allAccounts = false }, tag = "activity-scope-current")
+                        ActivityChip(stringResource(R.string.all_accounts), allAccounts, { state.allAccounts = true }, tag = "activity-scope-all")
                     }
                     ActivityChoices {
                         for (choice in ActivityDirection.entries) {
@@ -641,6 +640,15 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                         WalletFilterChip(pendingOnly, { state.pendingOnly = !pendingOnly },
                             label = { Text(stringResource(R.string.activity_pending)) },
                             modifier = Modifier.testTag("activity-filter-pending"))
+                    }
+                    if (canUseCkbScript) DetailsDisclosure(stringResource(R.string.activity_advanced_search)) {
+                        WalletTextButton(onClick = {
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            enteringCkbScript = true
+                        }, icon = R.drawable.stemkey_ic_clipboard_text, modifier = Modifier.testTag("activity-find-ckb-script")) {
+                            Text(stringResource(R.string.activity_find_ckb_script))
+                        }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -738,7 +746,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                         else -> stringResource(R.string.indexed_through, it.anchor.height.toString())
                     }
                 }
-                if (coverage != null) Text(coverage, modifier = Modifier.testTag("activity-coverage-${chain.name.lowercase()}"),
+                if (coverage != null && (filtersOpen || chain == ActivityChain.STEM && history?.coveredFrom == null)) Text(coverage, modifier = Modifier.testTag("activity-coverage-${chain.name.lowercase()}"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (updating) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!searchOlder && history?.hasMore == true && key !in historiesForAsset.errors) Secondary(
@@ -861,7 +869,7 @@ private fun IndexedActivity.activityTitle(asset: ActivityAsset?, receipt: Receip
             action.consolidation || action.batchPayment || action.staking || action.marketTrade || action.marketFunding ||
             action == Action.STEM_GOVERNANCE || it.spaceMotion != null
     }
-    return operation?.actionLabel() ?: effect.title(asset)
+    return operation?.actionLabel() ?: if (effect.height == 0L) stringResource(R.string.activity_genesis_allocation) else effect.title(asset)
 }
 
 @Composable
@@ -885,7 +893,8 @@ internal fun IndexedActivityRow(row: IndexedActivity, asset: ActivityAsset? = nu
                 style = if (effect.change == null) MaterialTheme.typography.bodySmall
                     else MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 color = if (effect.change == null) colors.onSurfaceVariant else colors.onSurface)
-            Text(effect.timestampMs?.let { localActivityTime(it) } ?: stringResource(R.string.block_number, effect.height.toString()),
+            Text(effect.timestampMs?.takeIf { it > 0 }?.let { localActivityTime(it) }
+                ?: stringResource(R.string.block_number, effect.height.toString()),
                 textAlign = TextAlign.End, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -1039,7 +1048,9 @@ internal fun IndexedActivityDetail(row: IndexedActivity, modifier: Modifier, ass
             if (loadAssets != null) IndexedAssetDetails(row, asset, focusedType, state, openAsset, loadAssets)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ActivityValue(stringResource(R.string.block), effect.height.toString(), Modifier.weight(.55f))
-                effect.timestampMs?.let { ActivityValue(stringResource(R.string.confirmed), activityDate(it), Modifier.weight(1f)) }
+                effect.timestampMs?.takeIf { it > 0 }?.let {
+                    ActivityValue(stringResource(R.string.confirmed), activityDate(it), Modifier.weight(1f))
+                }
             }
             if (!embedded || effect.spent != null || effect.received != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

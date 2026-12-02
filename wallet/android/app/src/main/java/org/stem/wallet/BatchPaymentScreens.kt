@@ -72,6 +72,7 @@ internal fun BatchSend(model: WalletModel, chain: RecipientChain, recipients: Li
     var scanRow by rememberSaveable { mutableIntStateOf(-1) }
     var savedRow by rememberSaveable { mutableIntStateOf(-1) }
     var selectingCells by rememberSaveable { mutableStateOf(false) }
+    var optionsOpen by rememberSaveable { mutableStateOf(selection.isNotEmpty()) }
     var incoming by remember(model.profile, model.account, chain, recipients) { mutableStateOf<Pair<Int, PaymentRequest>?>(null) }
     var checkingRequest by remember(model.profile, model.account, chain, recipients) { mutableStateOf<Pair<Int, String>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -330,7 +331,7 @@ internal fun BatchSend(model: WalletModel, chain: RecipientChain, recipients: Li
                     Text(editAmount)
                 }
             } else if (ready && feeValue.canonical == null) {
-                PaymentCorrection(feeCorrectionMessage(feeValue), feeField, !model.busy)
+                PaymentCorrection(feeCorrectionMessage(feeValue), feeField, !model.busy) { optionsOpen = true }
             }
             Primary(stringResource(if (model.busy) R.string.preparing else maximumState.reviewLabel),
                 ready && !unavailableSelection && (!usesMaximum || maxQuote != null) && feeValue.canonical != null && !model.busy) {
@@ -524,9 +525,12 @@ internal fun BatchSend(model: WalletModel, chain: RecipientChain, recipients: Li
             change(recipients + PaymentDraftRecipient())
         }
         val selectionLabel = fundingSelectionLabel(selection.size, selectionMode)
-        WalletTextButton(onClick = ::chooseCells, enabled = !model.busy, icon = R.drawable.stemkey_ic_cube) { Text(selectionLabel) }
+        DetailsDisclosure(stringResource(R.string.quick_send_options), selectionLabel.takeIf { selection.isNotEmpty() },
+            expanded = optionsOpen, onExpandedChange = { optionsOpen = it }) {
+            WalletTextButton(onClick = ::chooseCells, enabled = !model.busy, icon = R.drawable.stemkey_ic_cube) { Text(selectionLabel) }
+            NetworkFee(fee, feeValue, changeFee, !model.busy, feeField)
+        }
         if (unavailableSelection) Alert(stringResource(R.string.payment_selected_cells_unavailable))
-        NetworkFee(fee, feeValue, changeFee, !model.busy, feeField)
         draftActions()
     }
 

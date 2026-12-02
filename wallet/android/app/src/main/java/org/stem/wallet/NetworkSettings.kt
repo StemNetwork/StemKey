@@ -9,9 +9,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,9 +90,11 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
     var port by rememberSaveable(profile) { mutableStateOf(stemProfile?.optString("port").orEmpty()) }
     var attempted by rememberSaveable(profile) { mutableStateOf(false) }
     var paste by rememberSaveable { mutableStateOf("") }
+    var selectedFile by rememberSaveable { mutableStateOf<String?>(null) }
     var fileError by rememberSaveable { mutableStateOf<String?>(null) }
     var importing by rememberSaveable { mutableStateOf(false) }
-    var importRevision by rememberSaveable { mutableIntStateOf(0) }
+    var importOpen by rememberSaveable { mutableStateOf(profile == null) }
+    var advanced by rememberSaveable(profile) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val ckbUrl = ckbRpcUrl(ckb.trim(), BuildConfig.DEBUG)
     val stemUrl = ckbRpcUrl(stemRpc.trim(), allowHttp = false)
@@ -111,14 +112,14 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
         importing = true
         model.importProfile(content)
     }
-    val openProfile = rememberWalletFile(32 * 1024, ::readProfile, { fileError = it })
-    val importProfile = { fileError = null; openProfile() }
+    val openProfile = rememberWalletFile(32 * 1024, { selectedFile = it; paste = ""; fileError = null }, { fileError = it })
     LaunchedEffect(importing, model.busy) {
         if (importing && !model.busy) {
             importing = false
             if (model.error == null) {
                 paste = ""
-                importRevision++
+                selectedFile = null
+                importOpen = false
             }
         }
     }
@@ -127,32 +128,79 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
         model.clearNetworkCheck()
         model.dismissError()
     }
-    Page(modifier.testTag("wallet-network-settings"), footer = if (profile == null) null else ({
-        Primary(stringResource(when {
-            model.busy -> R.string.node_check_progress
-            changed -> R.string.node_check_and_save
-            else -> R.string.node_check_connection
-        }), !model.busy, R.drawable.stemkey_ic_arrows_clockwise) {
+    val original = if (profile == null) null else {
+        val savedCkb = ckbRpcUrl(checkNotNull(ckbProfile).getString("rpc"), BuildConfig.DEBUG)
+        val savedStem = checkNotNull(stemProfile)
+        savedCkb?.let {
+            if (usingHttps) ckbRpcUrl(savedStem.getString("https_rpc"), false)?.let { rpc -> NodeEndpoints(it, stemHttps = rpc) }
+            else NodeEndpoints(it, savedStem.getString("host"), savedStem.getInt("port"))
+        }
+    }
+    val check = model.networkCheck
+    val checking = check?.let { it.ckb == NodeCheckStatus.CHECKING || it.stem == NodeCheckStatus.CHECKING } == true
+    val input = selectedFile ?: paste
+    val candidate = remember(input) {
+        input.takeIf(String::isNotBlank)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    }
+    Page(modifier.testTag("wallet-network-settings"), footer = if (advanced && changed && profile != null) ({
+        Primary(stringResource(if (model.busy) R.string.node_check_progress else R.string.node_check_and_save),
+            !model.busy, R.drawable.stemkey_ic_arrows_clockwise) {
             focus.clearFocus()
             attempted = true
             endpoints?.let { model.checkNetworkEndpoints(profile, it) }
         }
-    })) {
-        PageHeading(stringResource(R.string.network), backLabel = backLabel ?: stringResource(R.string.back_settings),
-            enabled = !model.busy, back = back)
-        if (profile == null || ckbProfile == null || stemProfile == null) {
-            Text(stringResource(R.string.node_profile_first), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            val check = model.networkCheck
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NodeHeading(RecipientChain.CKB, check?.ckb)
+    }) else null) {
+        PageHeading(stringResource(R.string.network), profile?.getString("name"),
+            backLabel = backLabel ?: stringResource(R.string.back_settings), enabled = !model.busy, back = back)
+        if (profile != null && ckbProfile != null && stemProfile != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NodeHeading(RecipientChain.CKB, check?.ckb ?: connectionStatus(model.ckbStatus, model.ckbBalance != null))
+                NodeHeading(RecipientChain.STEM, check?.stem ?: connectionStatus(model.stemStatus, model.stemBalance != null))
+            }
+            if (!advanced || !changed) {
+                Secondary(stringResource(if (checking) R.string.node_check_progress else R.string.node_check_connection),
+                    !model.busy && original != null, R.drawable.stemkey_ic_arrows_clockwise) {
+                    focus.clearFocus()
+                    original?.let { model.checkNetworkEndpoints(profile, it) }
+                }
+            }
+            if (check?.saved == true) Text(stringResource(R.string.node_endpoints_saved),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.tertiary)
+        }
+        DetailsDisclosure(stringResource(R.string.import_network_profile), expanded = importOpen,
+            onExpandedChange = { importOpen = it }) {
+            Secondary(stringResource(R.string.node_choose_profile_file), !model.busy, R.drawable.stemkey_ic_file_arrow_up) {
+                editing()
+                openProfile()
+            }
+            if (selectedFile == null) Field(stringResource(R.string.paste_network_profile), paste, { paste = it.take(32 * 1024); editing() },
+                lines = 3, autoCorrect = false, enabled = !model.busy)
+            else WalletTextButton(onClick = { selectedFile = null; editing() }, enabled = !model.busy) {
+                Text(stringResource(R.string.paste_network_profile))
+            }
+            candidate?.optString("name")?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = MaterialTheme.typography.titleMedium)
+            }
+            candidate?.takeIf { profile != null && candidateNetworkChanged(profile, it) }?.let {
+                Text(stringResource(R.string.node_import_changes_network), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                listOf(RecipientChain.CKB, RecipientChain.STEM).forEach { chain ->
+                    it.optJSONObject(chain.profileKey)?.optString("genesis")?.takeIf(String::isNotBlank)?.let { hash ->
+                        ReviewRow(stringResource(R.string.node_genesis, chain.label), shortAssetId(hash), identifier = true)
+                    }
+                }
+            }
+            Primary(stringResource(R.string.verify_save_profile), input.isNotBlank() && !model.busy) {
+                focus.clearFocus()
+                readProfile(input)
+            }
+        }
+        Alert(fileError ?: model.error)
+        if (profile != null && ckbProfile != null && stemProfile != null) {
+            DetailsDisclosure(stringResource(R.string.node_advanced), expanded = advanced, onExpandedChange = { advanced = it }) {
                 Field(stringResource(R.string.node_ckb_rpc), ckb, { ckb = it.take(2048); editing() },
                     type = KeyboardType.Uri, autoCorrect = false, isError = attempted && ckbUrl == null, enabled = !model.busy)
                 if (attempted && ckbUrl == null) Text(stringResource(if (BuildConfig.DEBUG) R.string.node_ckb_url_format
                     else R.string.node_ckb_url_https), color = MaterialTheme.colorScheme.error)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NodeHeading(RecipientChain.STEM, check?.stem)
                 if (usingHttps) {
                     Field(stringResource(R.string.node_stem_https_rpc), stemRpc, { stemRpc = it.take(2048); editing() },
                         type = KeyboardType.Uri, autoCorrect = false, isError = attempted && stemUrl == null, enabled = !model.busy)
@@ -165,33 +213,32 @@ internal fun NetworkSettingsScreen(model: WalletModel, modifier: Modifier, back:
                         type = KeyboardType.Number, isError = attempted && stemPort == null, enabled = !model.busy)
                     if (attempted && stemPort == null) Text(stringResource(R.string.node_stem_port_format), color = MaterialTheme.colorScheme.error)
                 }
-            }
-            if (check?.saved == true) Text(stringResource(R.string.node_endpoints_saved),
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.tertiary)
-            DetailsDisclosure(stringResource(R.string.node_profile_details)) {
-                Text(stringResource(R.string.node_profile_note), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ReviewRow(stringResource(R.string.node_genesis, RecipientChain.CKB.label), ckbProfile.getString("genesis"), identifier = true)
-                ReviewRow(stringResource(R.string.node_genesis, RecipientChain.STEM.label), stemProfile.getString("genesis"), identifier = true)
-                ReviewRow(stringResource(R.string.node_stem_identity), stemProfile.getString("network"), identifier = true)
-            }
-            PreferenceRow(stringResource(R.string.explorers), icon = R.drawable.stemkey_ic_compass, enabled = !model.busy, action = explorers)
-        }
-        val importLabel = stringResource(R.string.import_network_profile)
-        if (profile == null) Primary(importLabel, !model.busy, R.drawable.stemkey_ic_file_arrow_up, importProfile)
-        else Secondary(importLabel, !model.busy, R.drawable.stemkey_ic_file_arrow_up, importProfile)
-        key(importRevision) {
-            DetailsDisclosure(stringResource(R.string.paste_network_profile)) {
-                Field(stringResource(R.string.network_profile), paste, { paste = it.take(32 * 1024); editing() },
-                    lines = 3, autoCorrect = false, enabled = !model.busy)
-                Secondary(stringResource(R.string.verify_save_profile), paste.isNotBlank() && !model.busy) {
-                    focus.clearFocus()
-                    readProfile(paste)
+                DetailsDisclosure(stringResource(R.string.node_profile_details)) {
+                    ReviewRow(stringResource(R.string.node_genesis, RecipientChain.CKB.label), ckbProfile.getString("genesis"), identifier = true)
+                    ReviewRow(stringResource(R.string.node_genesis, RecipientChain.STEM.label), stemProfile.getString("genesis"), identifier = true)
+                    ReviewRow(stringResource(R.string.node_stem_identity), stemProfile.getString("network"), identifier = true)
                 }
+                PreferenceRow(stringResource(R.string.explorers), icon = R.drawable.stemkey_ic_compass, enabled = !model.busy, action = explorers)
             }
         }
-        Alert(fileError ?: model.error)
     }
 }
+
+private fun connectionStatus(status: String?, balanceAvailable: Boolean) = when {
+    status == NODE_CATCHING_UP -> NodeCheckStatus.CHECKING
+    status != null -> NodeCheckStatus.UNAVAILABLE
+    balanceAvailable -> NodeCheckStatus.VERIFIED
+    else -> NodeCheckStatus.CHECKING
+}
+
+private fun candidateNetworkChanged(current: JSONObject, candidate: JSONObject): Boolean =
+    RecipientChain.entries.any { chain ->
+        val previous = current.optJSONObject(chain.profileKey)?.optString("genesis")
+        val next = candidate.optJSONObject(chain.profileKey)?.optString("genesis")
+        next != null && previous != next
+    } || candidate.optJSONObject("stem")?.optString("network")?.let {
+        it != current.optJSONObject("stem")?.optString("network")
+    } == true
 
 @Composable
 private fun NodeHeading(chain: RecipientChain, status: NodeCheckStatus?) {

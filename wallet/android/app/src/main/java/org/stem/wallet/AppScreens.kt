@@ -63,7 +63,6 @@ internal fun AppsHome(model: WalletModel, modifier: Modifier, open: (AppSite) ->
     }
     Page(modifier, footer = {
         when {
-            pending != null -> Primary(stringResource(R.string.continue_review), !model.busy, R.drawable.stemkey_ic_clipboard_text) { review(pending) }
             model.profile != null -> Primary(stringResource(R.string.open_app), url.isNotBlank() && !model.busy && model.appStoreError == null,
                 R.drawable.stemkey_ic_browser, ::launchSite)
             else -> Primary(stringResource(R.string.connect_networks), !model.busy, R.drawable.stemkey_ic_tree_structure, setup)
@@ -76,7 +75,6 @@ internal fun AppsHome(model: WalletModel, modifier: Modifier, open: (AppSite) ->
             AppCard(stringResource(R.string.needs_review), pending.title, grant?.origin.orEmpty()) { review(pending) }
         }
         Field(stringResource(R.string.app_address), url, { url = it.take(8192); error = null })
-        if (pending != null) Secondary(stringResource(R.string.open_app), url.isNotBlank() && !model.busy, R.drawable.stemkey_ic_browser, ::launchSite)
         AppInboxStatus(model, error)
         val websiteRecovery = model.signingRecovery.filterIsInstance<AppSigningRecovery.Website>()
         if (model.appStoreError == null || websiteRecovery.isNotEmpty()) {
@@ -168,7 +166,7 @@ internal fun AppConnections(model: WalletModel, modifier: Modifier, backLabel: S
 
 @Composable
 internal fun AppRequests(model: WalletModel, modifier: Modifier, site: AppSite?, back: () -> Unit, open: (AppRequest) -> Unit,
-    openSaved: (SavedWebsiteResult) -> Unit) {
+    inboxBackLabel: String? = null, openSaved: (SavedWebsiteResult) -> Unit) {
     var filter by rememberSaveable { mutableStateOf(RequestFilter.ALL) }
     var connection by remember { mutableStateOf<PeerWebsiteCall?>(null) }
     val time = rememberAppTime()
@@ -181,7 +179,7 @@ internal fun AppRequests(model: WalletModel, modifier: Modifier, site: AppSite?,
     val saved = model.savedWebsiteResults.takeIf { filter.matches("signed") }.orEmpty().filter { site == null || it.origin == site.origin }
     Page(modifier) {
         PageHeading(stringResource(R.string.app_website_requests_title), site?.origin,
-            stringResource(if (site == null) R.string.contract_back_apps else R.string.app_back_website), back = back)
+            inboxBackLabel ?: stringResource(if (site == null) R.string.contract_back_apps else R.string.app_back_website), back = back)
         recovery.forEach { work ->
             AppCard(stringResource(R.string.signing_recovery_status), work.title, work.grant.origin,
                 Modifier.testTag("app-request-${work.id}")) { open(work.request) }

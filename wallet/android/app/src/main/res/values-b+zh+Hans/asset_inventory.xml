@@ -102,4 +102,8 @@
     <string name="capped_load_error">无法加载代币余额。</string>
     <string name="capped_missing_network">请连接已部署 Stem 限量代币程序的网络。</string>
     <string name="capped_mint_limit">增发数量超过累计发行上限</string>
+    <string name="asset_library_issued">我发行的</string>
+    <string name="asset_creation_options">创建选项</string>
+    <string name="asset_options">资产选项</string>
+    <string name="asset_swap_action">兑换</string>
 </resources>

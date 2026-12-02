@@ -3,6 +3,7 @@ package org.stem.wallet
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -50,7 +51,11 @@ class WalletHostedAssetTest {
             compose.onNodeWithTag("wallet-field:Password").performTextReplacement(password)
             compose.onNodeWithText("Unlock").performClick()
             await(model, "unlock and balance") { it.unlocked && it.stemBalance != null }
-            compose.onNodeWithTag("asset-create-action").performScrollTo().assertExists()
+            compose.onNodeWithTag("asset-create-action").assertDoesNotExist()
+            compose.openAssetOptions()
+            compose.onNodeWithTag("asset-create-action").assertTextContains("Create token")
+            compose.onNodeWithTag("asset-refresh-action").assertExists()
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("wallet-open-swap").performScrollTo().performClick()
             compose.onNodeWithText("Accept offer").assertExists()
             compose.onNodeWithText("Post offer").assertExists()
@@ -103,7 +108,12 @@ class WalletHostedAssetTest {
                 compose.onNodeWithTag("wallet-account-picker").assertTextContains("Exchange maker")
                 compose.onNodeWithText("StemKey").assertDoesNotExist()
                 compose.onNodeWithText(networkName).assertDoesNotExist()
+                compose.onNodeWithText("Tokens & collectibles").assertDoesNotExist()
+                compose.onNodeWithText("Balances").assertDoesNotExist()
                 capture("stemkey-assets.png")
+                compose.openAssetOptions()
+                capture("stemkey-asset-options.png")
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 compose.onNodeWithTag("wallet-network-menu").performClick()
                 compose.onNodeWithTag("wallet-network-sheet").assertIsDisplayed()
                 compose.onNodeWithText(networkName).assertIsDisplayed()
@@ -113,6 +123,40 @@ class WalletHostedAssetTest {
                 compose.navigateUp("Assets")
                 compose.onNodeWithTag("wallet-network-sheet").assertDoesNotExist()
                 compose.onNodeWithTag("wallet-account-picker").assertTextContains("Exchange maker")
+                compose.onNodeWithTag("wallet-network-menu").performClick()
+                compose.onNodeWithTag("wallet-network-sheet-settings").performClick()
+                compose.onNodeWithTag("wallet-field:CKB RPC URL").assertDoesNotExist()
+                compose.onNodeWithText("Advanced network settings").performScrollTo().performClick()
+                compose.onNodeWithTag("wallet-field:CKB RPC URL").assertExists()
+                compose.navigateUp("Assets")
+                await(model, "CKB balance before transfer review") { it.ckbBalance != null }
+                compose.onNodeWithTag("wallet-send").performScrollTo().performClick()
+                compose.onNodeWithTag("wallet-quick-send").assertIsDisplayed()
+                compose.onNodeWithTag("wallet-send-ckb").assertDoesNotExist()
+                compose.onNodeWithText("Review transaction").assertIsNotEnabled()
+                val stemRecipient = NativeWallet.json("account", JSONObject().put("profile", profile).put("account_index", 1), phrase)
+                val recipientInput = compose.onNodeWithTag("wallet-field:Recipient")
+                recipientInput.performTextReplacement(stemRecipient.getString("stem"))
+                compose.onNodeWithText("Stem").assertExists()
+                recipientInput.performTextReplacement(stemRecipient.getString("ckb"))
+                compose.onNodeWithText("CKB", substring = false).assertExists()
+                compose.onNodeWithTag("wallet-field:Amount in CKB").performTextReplacement("100")
+                compose.onNodeWithText("Review transaction").performClick()
+                await(model, "prepare automatic CKB payment") {
+                    !it.busy && it.plan?.action == Action.CKB && it.plan?.recipient == stemRecipient.getString("ckb")
+                }
+                compose.onNodeWithTag("review-net-debit").assertExists()
+                compose.runOnUiThread { model.cancelReview() }
+                compose.navigateUp("Assets")
+                compose.onNodeWithTag("wallet-receive").performScrollTo().performClick()
+                compose.onNodeWithTag("wallet-receive-qr").assertIsDisplayed()
+                val ckbReceive = compose.runOnUiThread { model.account?.getString("ckb") }
+                compose.onNodeWithText(checkNotNull(ckbReceive)).performScrollTo().assertExists()
+                compose.onNodeWithTag("wallet-receive-stem").performScrollTo().performClick()
+                val stemReceive = compose.runOnUiThread { model.account?.getString("stem") }
+                compose.onNodeWithText(checkNotNull(stemReceive)).performScrollTo().assertExists()
+                compose.onNodeWithText(ckbReceive).assertDoesNotExist()
+                compose.navigateUp("Assets")
                 compose.onNodeWithTag("wallet-tab-settings").performClick()
                 compose.onNodeWithTag("wallet-open-spaces").performScrollTo().performClick()
                 compose.navigateUp("More")

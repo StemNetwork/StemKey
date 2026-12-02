@@ -175,7 +175,7 @@ class WalletBackupFlowTest {
             val settings = position("settings-page")
             assertTrue(settings > 0f)
             click("Network")
-            compose.onNodeWithText("Paste network profile").assertExists()
+            compose.onNodeWithText("Import network profile").assertExists()
             systemBack()
             assertEquals(settings, position("settings-page"), 1f)
             tab("assets")

@@ -103,8 +103,7 @@ class WalletCollectibleTest {
             click("Back")
 
             click("Collectibles", scroll = true)
-            click("Stem collectibles", scroll = true)
-            click("Create collectible")
+            compose.chooseAssetOption("asset-create-action")
             val image = writeSporeTestCover(File(directory, "artwork.png"))
             compose.runOnUiThread { picker.result = Uri.fromFile(image) }
             click("Choose artwork")
@@ -121,7 +120,7 @@ class WalletCollectibleTest {
             field("Property 2 name", "Study")
             field("Property 2 value", "No. 5")
             hideKeyboard()
-            compose.onNodeWithText("Stem collectibles").performScrollTo()
+            compose.onNodeWithText("Create collectible").performScrollTo()
             capture("create")
             click("Review creation")
             await(model) { !it.busy && it.plan?.action == Action.STEM_COLLECTIBLE_CREATE }
@@ -147,10 +146,7 @@ class WalletCollectibleTest {
             click("Back", scroll = true)
 
             click("Assets", scroll = true)
-            compose.onNodeWithTag("asset-create-action").performScrollTo().performClick()
-            compose.onNodeWithText("Collectible").assertIsSelected()
-            if (profile.has("capped_token")) compose.onNodeWithText("Fungible token").assertIsDisplayed()
-            else compose.onNodeWithText("Fungible token").assertDoesNotExist()
+            compose.chooseAssetOption("asset-create-action")
             compose.onNodeWithTag("wallet-collectible-editable").performScrollTo().assertIsOff()
             field("Name", "Paper Study")
             click("Review creation")
@@ -161,9 +157,8 @@ class WalletCollectibleTest {
             click("Assets", scroll = true)
             compose.onNodeWithTag("asset-filter-collectibles").assertIsSelected()
             waitFor(hasTestTag("wallet-library-native-${second.getString("id")}"))
-            click("Stem collectibles", scroll = true)
-            val firstTile = compose.onNodeWithTag("wallet-native-collectible-$id")
-            val secondTile = compose.onNodeWithTag("wallet-native-collectible-${second.getString("id")}")
+            val firstTile = compose.onNodeWithTag("wallet-library-native-$id")
+            val secondTile = compose.onNodeWithTag("wallet-library-native-${second.getString("id")}")
             waitFor(hasText("Paper Study"))
             val firstBounds = firstTile.getUnclippedBoundsInRoot()
             val secondBounds = secondTile.getUnclippedBoundsInRoot()
@@ -171,22 +166,22 @@ class WalletCollectibleTest {
             assertTrue(firstBounds.right < secondBounds.left)
             capture("gallery")
             compose.runOnUiThread { language.value = "zh-Hans"; dark.value = false }
-            waitFor(hasText("Stem 收藏品"))
+            waitFor(hasTestTag("asset-filter-collectibles"))
             firstTile.assertIsDisplayed().assertTextContains("内容可编辑")
             secondTile.assertIsDisplayed().assertTextContains("内容固定")
             capture("gallery-zh")
-            click("搜索")
-            field("收藏品名称或 Type 哈希", id)
+            compose.onNodeWithTag("asset-search-toggle").performScrollTo().performClick()
+            field("资产名称或 ID", id)
             firstTile.assertIsDisplayed()
             secondTile.assertDoesNotExist()
-            click("关闭搜索")
+            compose.onNodeWithTag("asset-search-toggle").performScrollTo().performClick()
             hideKeyboard()
             compose.runOnUiThread { language.value = "en-US"; dark.value = true }
-            waitFor(hasText("Stem collectibles"))
+            waitFor(hasTestTag("asset-filter-collectibles"))
 
             fun open() {
-                waitFor(hasTestTag("wallet-native-collectible-$id"))
-                compose.onNodeWithTag("wallet-native-collectible-$id").performScrollTo().performClick()
+                waitFor(hasTestTag("wallet-library-native-$id"))
+                compose.onNodeWithTag("wallet-library-native-$id").performScrollTo().performClick()
             }
             fun restartCreator(staged: (() -> Unit)? = null) {
                 compose.runOnUiThread { model.lock(); store.clear() }
@@ -200,8 +195,7 @@ class WalletCollectibleTest {
                 click("Unlock")
                 await(model) { it.unlocked && !it.busy && it.accounts.selectedIndex == 0 && it.stemBalance != null }
                 click("Collectibles", scroll = true)
-                click("Stem collectibles", scroll = true)
-                click("Created")
+                    compose.chooseAssetOption("asset-menu-issued")
                 open()
                 click("Edit artwork content")
             }
@@ -306,10 +300,9 @@ class WalletCollectibleTest {
             waitFor(hasTestTag(received))
             compose.onNodeWithTag(received).assertTextContains("+1 collectible")
             click("Asset")
-            click("Stem collectibles", scroll = true)
 
             switch(0)
-            click("Created")
+            compose.chooseAssetOption("asset-menu-issued")
             open()
             compose.onNodeWithText("Send collectible").assertDoesNotExist()
             click("Edit artwork content")

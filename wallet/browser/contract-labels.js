@@ -5,6 +5,8 @@ const dates = new Intl.DateTimeFormat(contractLanguage, { dateStyle: "medium", t
 const labels = {
     localWallet: ["Local wallet", "本地钱包"],
     approvalInbox: ["Approval inbox", "审批收件箱"],
+    manageConnections: ["Connections", "连接管理"],
+    spaceApprovals: ["Space approvals", "空间审批"],
     pairedDevices: ["Paired devices", "已配对设备"],
     websiteConnections: ["Website connections", "网站连接"],
     walletTools: ["Wallet tools", "钱包工具"],

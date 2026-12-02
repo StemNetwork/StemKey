@@ -60,18 +60,15 @@ class WalletCappedTokenTest {
             click("Unlock")
             val withCkb = !config.getJSONObject("ckb").getString("rpc").endsWith(":1")
             await(model) { it.unlocked && !it.busy && it.stemBalance != null && (!withCkb || it.ckbBalance != null) }
-            compose.onNodeWithTag("asset-create-action").performScrollTo().performClick()
-            compose.onNodeWithText("Fungible token").assertIsSelected()
-            if (config.has("collectible")) compose.onNodeWithText("Collectible").assertIsDisplayed()
-            else compose.onNodeWithText("Collectible").assertDoesNotExist()
+            compose.chooseAssetOption("asset-create-action")
             field("Name", "Studio Credits")
             field("Symbol", "STUDIO")
-            field("Decimals", "0")
             field("Initial amount", "100")
             field("Cumulative cap", "150")
+            click("Creation options", scroll = true)
             field("Metadata link", "https://studio.example/credits")
             hideKeyboard()
-            compose.onNodeWithText("Create asset").performScrollTo()
+            compose.onNodeWithText("Create token").performScrollTo()
             capture("create")
             click("Review creation")
             await(model) { !it.busy && it.plan?.action == Action.STEM_TOKEN_CREATE }
@@ -105,13 +102,12 @@ class WalletCappedTokenTest {
             compose.onNodeWithTag("wallet-capped-detail").assertIsDisplayed()
             compose.onNodeWithText("Studio Credits").assertIsDisplayed()
             click("Assets", scroll = true)
-            compose.onNodeWithTag("asset-create-action").performScrollTo().performClick()
+            compose.chooseAssetOption("asset-create-action")
             compose.onNodeWithTag("wallet-field:Name").assertTextContains("", substring = false)
             click("Assets", scroll = true)
-            click("Capped tokens on Stem", scroll = true)
 
             fun openToken() {
-                val tag = "wallet-capped-$id"
+                val tag = "wallet-library-capped-$id"
                 compose.waitUntil(20_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag(tag).performScrollTo().performClick()
             }

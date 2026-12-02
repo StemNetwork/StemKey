@@ -237,7 +237,7 @@ internal fun CappedEditor(model: WalletModel, modifier: Modifier, operation: Cap
     var uri by rememberSaveable { mutableStateOf("") }
     var units by rememberSaveable(stateSaver = DecimalInput.Saver) { mutableStateOf(DecimalInput()) }
     var fee by rememberSaveable(stateSaver = DecimalInput.Saver) { mutableStateOf(DecimalInput("0.01")) }
-    val places = decimals.toIntOrNull()?.takeIf { it in 0..38 }
+    val places = decimals.takeIf { it.length <= 2 }?.toIntOrNull()?.takeIf { it in 0..38 }
     val create = operation == CappedOperation.CREATE
     val precision = if (create) places else token?.decimals
     val unitsValue = precision?.let(units::token) ?: DecimalValue()
@@ -272,19 +272,19 @@ internal fun CappedEditor(model: WalletModel, modifier: Modifier, operation: Cap
         if (create) {
             Field(stringResource(R.string.collectible_name), name, { name = it.take(48) })
             Field(stringResource(R.string.capped_symbol), symbol, { symbol = it.take(12) })
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.capped_issuance_rules), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.capped_cap_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-                val decimalsError = decimals.isNotEmpty() && places == null
-                Field(stringResource(R.string.capped_decimals), decimals, { decimals = it.take(32); model.dismissError() },
+            DecimalField(stringResource(R.string.capped_initial_amount), units, unitsValue, { units = it; model.dismissError() },
+                places ?: 0, amountError = if (exceedsCap) stringResource(R.string.capped_initial_exceeds_cap) else null)
+            DecimalField(stringResource(R.string.capped_cap), cap, capValue, { cap = it; model.dismissError() }, places ?: 0)
+            Text(stringResource(R.string.capped_cap_help), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+            DetailsDisclosure(stringResource(R.string.asset_creation_options)) {
+                val decimalsError = places == null
+                Field(stringResource(R.string.capped_decimals), decimals, { decimals = it.take(3); model.dismissError() },
                     type = KeyboardType.Number, isError = decimalsError,
                     supportingText = if (decimalsError) stringResource(R.string.capped_decimals_range) else null)
-                DecimalField(stringResource(R.string.capped_initial_amount), units, unitsValue, { units = it; model.dismissError() },
-                    places ?: 0, amountError = if (exceedsCap) stringResource(R.string.capped_initial_exceeds_cap) else null)
-                DecimalField(stringResource(R.string.capped_cap), cap, capValue, { cap = it; model.dismissError() }, places ?: 0)
+                Field(stringResource(R.string.capped_metadata), uri, { uri = it.take(200) }, type = KeyboardType.Uri)
+                NetworkFee(fee, feeValue, { fee = it }, !model.busy)
             }
-            Field(stringResource(R.string.capped_metadata), uri, { uri = it.take(200) }, type = KeyboardType.Uri)
         } else if (operation == CappedOperation.BURN) Text(stringResource(R.string.capped_burn_notice),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (mintLimit != null && token != null) ReviewRow(stringResource(R.string.capped_mint_allowance),
@@ -303,7 +303,7 @@ internal fun CappedEditor(model: WalletModel, modifier: Modifier, operation: Cap
             units = DecimalInput(it)
             model.dismissError()
         }
-        NetworkFee(fee, feeValue, { fee = it }, !model.busy)
+        if (!create) NetworkFee(fee, feeValue, { fee = it }, !model.busy)
         Alert(model.error)
     }
 }

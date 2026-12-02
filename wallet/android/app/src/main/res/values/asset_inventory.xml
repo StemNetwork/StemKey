@@ -104,4 +104,8 @@
     <string name="capped_load_error">Token balances could not be loaded.</string>
     <string name="capped_missing_network">Connect a network profile with the Stem capped-token program.</string>
     <string name="capped_mint_limit">Mint exceeds the cumulative cap</string>
+    <string name="asset_library_issued">Issued by me</string>
+    <string name="asset_creation_options">Creation options</string>
+    <string name="asset_options">Asset options</string>
+    <string name="asset_swap_action">Swap</string>
 </resources>

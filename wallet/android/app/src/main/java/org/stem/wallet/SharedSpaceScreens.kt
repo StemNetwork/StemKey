@@ -128,16 +128,35 @@ internal fun SpacesHome(model: WalletModel, clock: SpaceProposalClock, modifier:
     }
 }
 
+internal fun WalletModel.pendingWebsiteApprovals() =
+    (appRequests.filter { it.state() == "pending" }.map { it.id } +
+        signingRecovery.filterIsInstance<AppSigningRecovery.Website>().map { it.id }).distinct().size
+
+internal fun WalletModel.pendingContractApprovals() =
+    (externalContracts.filter { it.result == null && !it.expired() }.map { it.id } +
+        signingRecovery.filterIsInstance<AppSigningRecovery.External>().map { it.id }).distinct().size
+
+internal fun WalletModel.approvalRequestCount() = pendingWebsiteApprovals() + pendingContractApprovals()
+
 @Composable
 internal fun ApprovalInbox(model: WalletModel, clock: SpaceProposalClock, modifier: Modifier, back: () -> Unit, devices: () -> Unit,
-    openRequest: (PeerInboxItem) -> Unit, openProposal: (SpaceProposal) -> Unit) {
+    openRequest: (PeerInboxItem) -> Unit, openProposal: (SpaceProposal) -> Unit, backLabel: String,
+    websites: () -> Unit, contracts: () -> Unit) {
     val hub = model.peerDevices
     val incoming = model.pendingPeerApprovals
     val proposals = model.proposalWork(clock).groupBy(SpaceProposalWork::stage)
     var dismissing by remember { mutableStateOf<PeerInboxItem?>(null) }
     Page(modifier) {
-        PageHeading(stringResource(R.string.approval_inbox), backLabel = stringResource(R.string.back_spaces), enabled = !model.busy, back = back)
-        if (incoming.isEmpty() && proposals.isEmpty()) Text(stringResource(R.string.no_pending_approvals), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PageHeading(stringResource(R.string.approval_inbox), backLabel = backLabel, enabled = !model.busy, back = back)
+        val websiteCount = model.pendingWebsiteApprovals()
+        val contractCount = model.pendingContractApprovals()
+        val format = NumberFormat.getIntegerInstance(walletLocale())
+        if (incoming.isEmpty() && proposals.isEmpty() && websiteCount + contractCount == 0)
+            Text(stringResource(R.string.no_pending_approvals), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (websiteCount > 0) PreferenceRow(stringResource(R.string.approval_website_requests), format.format(websiteCount),
+            enabled = !model.busy, icon = R.drawable.stemkey_ic_browser, action = websites)
+        if (contractCount > 0) PreferenceRow(stringResource(R.string.contract_requests), format.format(contractCount),
+            enabled = !model.busy, icon = R.drawable.stemkey_ic_file_code, action = contracts)
         if (incoming.isNotEmpty()) Text(stringResource(R.string.from_paired_devices), style = MaterialTheme.typography.titleLarge)
         incoming.forEach { item ->
             PeerRequestRow(item, model.peerInboxPreviews[item], !model.busy,
@@ -157,7 +176,8 @@ internal fun ApprovalInbox(model: WalletModel, clock: SpaceProposalClock, modifi
             Text(pluralStringResource(R.plurals.peer_queued_requests, deliver, number), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Alert(model.error ?: hub?.connectionError ?: model.peerStoreError)
-        Secondary(stringResource(R.string.paired_devices), !model.busy, R.drawable.stemkey_ic_devices, devices)
+        if (hub?.connectionError != null || model.peerStoreError != null)
+            Secondary(stringResource(R.string.paired_devices), !model.busy, R.drawable.stemkey_ic_devices, devices)
     }
     dismissing?.let { item ->
         DismissPeerRequestDialog(cancel = { dismissing = null }, confirm = {

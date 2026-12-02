@@ -220,6 +220,9 @@
     <string name="connecting">正在连接</string>
     <string name="connecting_progress">正在连接…</string>
     <string name="checking_profile">正在检查配置…</string>
+    <string name="node_choose_profile_file">选择配置文件</string>
+    <string name="node_advanced">高级网络设置</string>
+    <string name="node_import_changes_network">此配置会切换网络。保存前请核对网络。</string>
     <string name="import_network_profile">导入网络配置</string>
     <string name="paste_network_profile">粘贴网络配置</string>
     <string name="network_profile">网络配置</string>
@@ -1497,4 +1500,18 @@
     <string name="swap_cancel_offer">取消报价</string>
     <string name="swap_expiry_height">到期区块</string>
     <string name="ckb_light_sync_progress">正在同步 CKB 历史 · %1$s / %2$s 区块</string>
+    <string name="quick_send_invalid_recipient">请输入有效的 CKB 或 Stem 地址。</string>
+    <string name="quick_send_empty_clipboard">请先复制收款地址或付款请求。</string>
+    <string name="quick_send_options">付款选项</string>
+    <string name="activity_filter_action">筛选</string>
+    <string name="activity_advanced_search">高级搜索</string>
+    <string name="activity_genesis_allocation">创世分配</string>
+    <string name="approval_website_requests">网站请求</string>
+    <string name="restore_other_methods">其他恢复方式</string>
+    <string name="review_from_account">付款账户</string>
+    <string name="wallet_pending_requests_unlock">解锁后可核对待处理请求。</string>
+    <string name="wallet_pending_requests_connect">设置钱包后可核对待处理请求。</string>
+    <string name="swap_open_offer_file">选择文件</string>
+    <string name="swap_offer_ready">报价已导入。接受前请核对金额、费用和有效期。</string>
+    <string name="swap_offer_invalid">请粘贴有效的 StemKey 报价，或选择报价文件。</string>
 </resources>
