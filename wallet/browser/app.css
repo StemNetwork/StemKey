@@ -1,21 +1,27 @@
 @font-face {
   font-family: "Geist";
+  src: url("geist_regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
   src: url("geist_semibold.ttf") format("truetype");
   font-weight: 600;
   font-display: swap;
 }
 :root {
   color-scheme: dark;
-  font: 16px/1.5 "Inter", "Segoe UI", sans-serif;
+  font: 16px/1.5 "Geist", "Segoe UI", sans-serif;
   color: #edf3fc;
   background: #101923;
   --surface: #172331;
   --border: #354759;
   --control-border: #8198b2;
-  --muted: #a2b4cb;
+  --muted: #bbc9dc;
   --accent: #acc8f7;
   --focus: #b6d0fa;
-  --primary: #aec9f6;
+  --primary: #acc8f7;
   --on-primary: #12263e;
   --secondary: #1e2d40;
   --danger: #ffb0ba;
@@ -54,6 +60,12 @@ h2 { font-size: 1.125rem; line-height: 1.35; }
 .heading p { margin-top: 6px; }
 .muted { color: var(--muted); }
 .card { padding-block: var(--card-padding); border-top: 1px solid var(--border); }
+.card:has(> form) {
+  background: var(--surface);
+  border: 0;
+  border-radius: 10px;
+  padding: var(--card-padding);
+}
 .card + .card { margin-top: var(--card-gap); }
 .stack { display: grid; gap: var(--card-gap); }
 .stack > button { justify-self: start; max-width: 100%; }
@@ -155,22 +167,9 @@ button.has-glyph .wallet-glyph { width: 18px; height: 18px; flex-basis: 18px; }
   animation: wallet-tab-marker var(--motion-tab-select-ms) var(--motion-settle);
 }
 @keyframes wallet-tab-marker { from { transform: scaleY(.6); } to { transform: scaleY(1); } }
-button:focus-visible { outline: 0; }
-button:focus-visible::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 50%;
-  inset-block-end: 3px;
-  width: clamp(20px, 50%, 48px);
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-#nav button:focus-visible::after { inset-block-end: -4px; }
-button:dir(rtl):focus-visible::after { transform: translateX(50%); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 input, select, textarea { width: 100%; min-width: 0; border: 1px solid var(--control-border); border-radius: 10px; background: var(--input); padding: 9px 11px; }
+input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-height: 48px; }
 textarea { font-family: ui-monospace, monospace; resize: vertical; }
 input[type="file"]::file-selector-button {
   min-height: 48px;
@@ -216,20 +215,35 @@ dd { margin: 0; overflow-wrap: anywhere; }
     background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: var(--card-padding); }
 .proof-facts { border-top: 1px solid var(--border); padding-block: 8px 4px; }
 .payment-amount { font-size: clamp(1.8rem, 4vw, 2.65rem); font-weight: 700; line-height: 1.25; }
-.payment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); }
+.payment-fields { display: grid; gap: 6px; }
+.payment-source { overflow-wrap: anywhere; font-size: .875rem; }
 .wallet-account-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 20px; }
 .wallet-account-toolbar select { inline-size: auto; max-inline-size: 100%; font-weight: 600; }
 .wallet-subnav { display: flex; flex-wrap: wrap; gap: 4px; margin-block-end: 18px; }
-.wallet-sub#nav button[aria-current="page"] { background: var(--secondary); }
+.wallet-subnav button { --wa-color-fill-loud: transparent; }
+.wallet-subnav button[aria-current="page"] {
+  --wa-color-fill-loud: var(--selected);
+  --wa-color-on-loud: var(--on-selected);
+}
+.wallet-subnav button[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 25%;
+  inset-block-end: 3px;
+  height: 2px;
+  background: currentColor;
+}
 .wallet-ledger > h2 { color: var(--muted); font-size: .875rem; margin-bottom: 8px; }
 .wallet-ledger-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-block: 1px solid var(--border); }
-.wallet-ledger-pane { display: grid; grid-template-rows: auto 1fr auto; align-items: start; gap: 9px; padding-block: 12px; }
+.wallet-ledger-pane { display: grid; grid-template-rows: auto auto 1fr; align-items: start; gap: 9px; padding-block: 12px; }
 .wallet-ledger-pane + .wallet-ledger-pane { border-inline-start: 1px solid var(--border); padding-inline-start: 12px; }
 .wallet-ledger-pane:has(+ .wallet-ledger-pane) { padding-inline-end: 12px; }
 .wallet-ledger-pane h3 { margin: 0; font: 600 1rem/1.4 "Geist", "Segoe UI", sans-serif; }
-.wallet-ledger-actions { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 6px; }
+.wallet-ledger-heading { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wallet-ledger-actions { gap: 4px 8px; display: flex; flex-wrap: wrap; align-items: center; }
 .wallet-ledger-actions button { --wa-form-control-padding-inline: 9px; }
-.wallet-ledger-actions .text { grid-column: 1 / -1; justify-self: start; }
+.balance-readout-status:empty { display: none; }
 .balance-readout { position: relative; display: grid; gap: 2px; justify-items: start; min-width: 0; }
 .balance-readout.is-refreshed::after {
   content: "";
@@ -256,17 +270,40 @@ dd { margin: 0; overflow-wrap: anywhere; }
   gap: 0 7px;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
-  font: 600 clamp(1.75rem, 4vw, 2.2rem)/1.15 "Geist", "Segoe UI", sans-serif;
+  font: 600 clamp(2rem, 5vw, 2.5rem)/1.15 "Geist", "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.035em;
 }
 .wallet-ledger-unit { color: var(--muted); font-size: .875rem; letter-spacing: 0; }
+.wallet-receive-preview { padding-block: 10px; }
+.network-connect-status:empty { display: none; }
+.wallet-receive-code {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 20px;
+  margin-block: 12px;
+}
+.wallet-receive-code .address-row {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+.wallet-receive-code .transfer-qr { width: 156px; }
 main > button.text:first-child { margin-block-end: 10px; }
+
+@media (min-width: 840px) and (min-height: 480px) {
+  .layout:has(.wallet-history-list) { height: calc(100dvh - 63px); grid-template-rows: minmax(0, 1fr); }
+  main:has(.wallet-history-list), .card:has(> .wallet-history-list) { display: flex; flex-direction: column; min-height: 0; }
+  main:has(.wallet-history-list) > button { align-self: start; }
+  .wallet-history-list { overflow-y: auto; scrollbar-gutter: stable; padding-inline: 4px; }
+}
 
 @media (max-width: 500px) {
   .wallet-ledger-grid { grid-auto-flow: row; }
   .wallet-ledger-pane:has(+ .wallet-ledger-pane), .wallet-ledger-pane + .wallet-ledger-pane { padding-inline: 0; }
   .wallet-ledger-pane + .wallet-ledger-pane { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+  .wallet-receive-code { grid-template-columns: minmax(0, 1fr); }
+  .wallet-receive-code .transfer-qr { justify-self: center; }
 }
 @media (max-width: 720px) {
   .shell { width: calc(100% - 30px); }
@@ -282,7 +319,6 @@ main > button.text:first-child { margin-block-end: 10px; }
   }
   #nav button[aria-current="page"]::before { animation-name: wallet-tab-marker-narrow; }
   .wordmark { min-height: 52px; }
-  .payment-fields { grid-template-columns: 1fr; }
   .phrase { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @keyframes wallet-tab-marker-narrow { from { transform: scaleX(.6); } to { transform: scaleX(1); } }
@@ -295,10 +331,10 @@ main > button.text:first-child { margin-block-end: 10px; }
     --surface: #ffffff;
     --border: #d5dfeb;
     --control-border: #637790;
-    --muted: #50647b;
+    --muted: #41556d;
     --accent: #264e94;
     --focus: #315ea9;
-    --primary: #244988;
+    --primary: #264e94;
     --on-primary: #ffffff;
     --secondary: #e8eff9;
     --danger: #a13646;
@@ -324,6 +360,5 @@ main > button.text:first-child { margin-block-end: 10px; }
 
 @media (forced-colors: active) {
   button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
-  button:focus-visible::after { display: none; }
-  .wallet-glyph, #nav button[aria-current="page"]::before { forced-color-adjust: none; background-color: ButtonText; }
+  .wallet-glyph, #nav button[aria-current="page"]::before, .wallet-subnav button[aria-current="page"]::before { forced-color-adjust: none; background-color: ButtonText; }
 }

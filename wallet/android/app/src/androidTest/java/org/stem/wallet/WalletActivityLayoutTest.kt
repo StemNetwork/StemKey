@@ -1,5 +1,6 @@
 package org.stem.wallet
 
+import android.app.UiAutomation
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -8,6 +9,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,8 +34,11 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -427,7 +434,16 @@ class WalletActivityLayoutTest {
             balance.assertTextContains(englishAmount)
             assertEquals(ckb, compose.runOnUiThread { model.ckbBalance })
             capture("phone-assets-catching-up-zh", landscape = false)
-            compose.chooseAssetNetwork("receive", "ckb")
+            tap("wallet-receive")
+            val addresses = compose.runOnUiThread { checkNotNull(model.account) }
+            tap("wallet-receive-stem")
+            compose.onNodeWithTag("wallet-receive-qr").assertIsDisplayed()
+            compose.onNodeWithText(addresses.getString("stem")).assertExists()
+            compose.onNodeWithText(addresses.getString("ckb")).assertDoesNotExist()
+            tap("wallet-receive-ckb")
+            compose.onNodeWithTag("wallet-receive-qr").assertIsDisplayed()
+            compose.onNodeWithText(addresses.getString("ckb")).assertExists()
+            compose.onNodeWithText(addresses.getString("stem")).assertDoesNotExist()
             compose.onNodeWithText("指定收款金额").performScrollTo()
             click("指定收款金额")
             compose.onNodeWithTag("wallet-field:请求金额（CKB）").performTextReplacement("1.25000001")
@@ -439,12 +455,148 @@ class WalletActivityLayoutTest {
             capture("phone-request-en", landscape = false)
             compose.navigateUp("Assets")
             tap("wallet-send")
-            compose.onNodeWithText("Choose a network to send").assertIsDisplayed()
-            capture("phone-send-network-en", landscape = false)
-            tap("wallet-send-ckb")
-            compose.onNodeWithText("Send on CKB").assertIsDisplayed()
+            compose.onNodeWithTag("wallet-quick-send").assertIsDisplayed()
+            compose.onNodeWithTag("wallet-send-ckb").assertDoesNotExist()
+            val address = compose.runOnUiThread { checkNotNull(model.account).getString("ckb") }
+            compose.onNodeWithTag("wallet-field:Recipient").performTextReplacement(address)
+            compose.onNodeWithText("Pay from CKB balance").assertIsDisplayed()
+            compose.onNodeWithTag("wallet-payment-source").assertTextContains("Workshop · Last checked balance", substring = true)
+            compose.runOnUiThread {
+                val window = compose.activity.window
+                WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+            }
+            capture("phone-send-source-en", landscape = false)
         } finally {
             setFixture(rpc)
+            compose.runOnUiThread {
+                model.selectAppearance(originalAppearance)
+                compose.activity.requestedOrientation = originalOrientation
+            }
+            language("")
+        }
+    }
+
+    @Test
+    fun paymentSourceCanReceiveScreenReaderFocus() {
+        assumeTrue(fixtureWallet != null && InstrumentationRegistry.getArguments().getString("stemScreenReader") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val accessibility = compose.activity.getSystemService(AccessibilityManager::class.java)
+        compose.waitUntil(10_000) { accessibility.isTouchExplorationEnabled }
+        startInEnglish()
+        compose.onNodeWithTag("wallet-field:Password").performTextReplacement(PASSWORD)
+        click("Unlock")
+        val model = compose.runOnUiThread { ViewModelProvider(compose.activity)[WalletModel::class.java] }
+        compose.waitUntil(15_000) { compose.runOnUiThread { model.ckbBalance != null && !model.busy } }
+        tap("wallet-send")
+        val recipient = compose.runOnUiThread { checkNotNull(model.account).getString("ckb") }
+        compose.onNodeWithTag("wallet-field:Recipient").performTextReplacement(recipient)
+        val source = compose.onNodeWithTag("wallet-payment-source")
+        source.assertTextContains("Pay from CKB balance")
+        source.assertTextContains("Workshop · Available · 1,675 CKB")
+        compose.runOnUiThread {
+            val window = compose.activity.window
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        waitForKeyboardToHide()
+        source.performScrollTo()
+        fun nodes(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> = sequence {
+            yield(root)
+            for (index in 0 until root.childCount) root.getChild(index)?.let { yieldAll(nodes(it)) }
+        }
+        fun label(node: AccessibilityNodeInfo) = listOfNotNull(node.text, node.contentDescription).joinToString(" ")
+        val root = checkNotNull(automation.rootInActiveWindow)
+        val candidate = nodes(root).firstOrNull { group ->
+            group.isScreenReaderFocusable && nodes(group).any { label(it).contains("Pay from CKB balance") } &&
+                nodes(group).any { label(it).contains("Workshop · Available · 1,675 CKB") }
+        }
+        checkNotNull(candidate) { "Funding information is missing from the focusable groups of ${root.packageName}" }
+        assertTrue(candidate.isAccessibilityFocused || candidate.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+        compose.waitUntil(5_000) { automation.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) == candidate }
+    }
+
+    @Test
+    fun balanceErrorsFitTheirActualTextLayout() {
+        assumeTrue(fixtureWallet != null)
+        val args = InstrumentationRegistry.getArguments()
+        val rpc = "http://$fixtureHost:${args.getString("stemRecheckCkbPort")}"
+        val both = args.getString("stemBothOffline") == "true"
+        val model = compose.runOnUiThread { ViewModelProvider(compose.activity)[WalletModel::class.java] }
+        try {
+            fixtureRpc(rpc, "test_home_balances", JSONArray(listOf(true, both, 0)))
+            startInEnglish()
+            compose.onNodeWithTag("wallet-field:Password").performTextReplacement(PASSWORD)
+            click("Unlock")
+            compose.waitUntil(20_000) { compose.runOnUiThread {
+                model.ckbStatus != null && (if (both) model.stemStatus != null else model.stemBalance != null)
+            } }
+            val status = compose.onNodeWithText("Balance unavailable", useUnmergedTree = true)
+            status.performScrollTo().assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            status.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            val visible = status.fetchSemanticsNode().boundsInRoot.height
+            assertTrue("Last line is clipped: $visible / ${layout.getLineBottom(layout.lineCount - 1)}",
+                visible + 1 >= layout.getLineBottom(layout.lineCount - 1))
+            for (line in 1 until layout.lineCount) {
+                val start = layout.getLineStart(line)
+                assertTrue("Balance status wrapped inside a word", layout.layoutInput.text[start - 1].isWhitespace())
+            }
+            if (both) compose.onNodeWithTag("wallet-send-balance-status").assertTextContains("Check connection")
+            else compose.onNodeWithTag("wallet-balance-status-ckb", useUnmergedTree = true).assertIsDisplayed()
+            val scale = compose.activity.resources.configuration.fontScale
+            capture("balance-error-${if (both) "both" else "ckb"}-$scale", landscape = false, fontScale = scale)
+        } finally {
+            fixtureRpc(rpc, "test_home_balances", JSONArray(listOf(false, false, 0)))
+            language("")
+        }
+    }
+
+    @Test
+    fun assetsRemainReadableAtTheCurrentWindowSizeAndTextScale() {
+        assumeTrue(fixtureWallet != null)
+        val model = compose.runOnUiThread { ViewModelProvider(compose.activity)[WalletModel::class.java] }
+        val originalAppearance = compose.runOnUiThread { model.appearance }
+        val originalOrientation = compose.runOnUiThread { compose.activity.requestedOrientation }
+        try {
+            orient(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            startInEnglish()
+            compose.onNodeWithTag("wallet-field:Password").performTextReplacement(PASSWORD)
+            click("Unlock")
+            compose.waitUntil(15_000) { compose.runOnUiThread { model.ckbBalance != null && model.stemBalance != null } }
+            val (width, fontScale) = compose.runOnUiThread {
+                val configuration = compose.activity.resources.configuration
+                configuration.screenWidthDp to configuration.fontScale
+            }
+            for ((locale, theme, labels) in listOf(
+                Triple("en", WalletAppearance.LIGHT, listOf("Tokens", "Collectibles", "Send", "Receive")),
+                Triple("zh-Hans", WalletAppearance.DARK, listOf("代币", "收藏品", "转账", "收款")),
+                Triple("zh-Hant", WalletAppearance.LIGHT, listOf("代幣", "收藏品", "轉帳", "收款")),
+            )) {
+                language(locale)
+                compose.runOnUiThread { model.selectAppearance(theme) }
+                awaitTag("ckb-typed-holdings")
+                val actions = listOf("wallet-send", "wallet-receive", "asset-search-toggle", "asset-options")
+                for (tag in actions) {
+                    val bounds = compose.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                    assertTrue("$tag is smaller than the 48 dp touch target",
+                        bounds.right - bounds.left >= 47.5.dp && bounds.bottom - bounds.top >= 47.5.dp)
+                }
+                for (label in labels + listOf("Stem", "CKB")) {
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+                        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+                    assertTrue("$label is truncated at ${width}dp and $fontScale",
+                        layouts.all { layout -> layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) == label.length &&
+                            (0 until layout.lineCount).none(layout::isLineEllipsized) })
+                }
+                capture("assets-${width}dp-${(fontScale * 100).toInt()}-$locale", landscape = false, fontScale = fontScale)
+                tap("asset-filter-collectibles")
+                val empty = compose.runOnUiThread { compose.activity.getString(R.string.asset_library_no_collectibles) }
+                compose.onNodeWithText(empty).assertIsDisplayed()
+                tap("asset-filter-tokens")
+            }
+        } finally {
             compose.runOnUiThread {
                 model.selectAppearance(originalAppearance)
                 compose.activity.requestedOrientation = originalOrientation
@@ -544,6 +696,24 @@ class WalletActivityLayoutTest {
             } finally {
                 compose.mainClock.autoAdvance = true
             }
+            val pinnedHeader = compose.onNodeWithTag("activity-list-header").assertIsDisplayed()
+            assertTrue(pinnedHeader.fetchSemanticsNode().boundsInRoot.top >= paneBounds.top)
+            compose.onNodeWithTag("activity-search-toggle").assertIsDisplayed()
+            compose.onNodeWithTag("activity-filters-toggle").assertIsDisplayed()
+            tap("activity-filters-toggle")
+            val selectedFilter = compose.onNodeWithTag("activity-filter-ckb").assertIsDisplayed().assertIsSelected()
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 80f) }
+            compose.waitForIdle()
+            val chipPosition = selectedFilter.fetchSemanticsNode().boundsInRoot
+            val headingPosition = pinnedHeader.fetchSemanticsNode().boundsInRoot
+            fun scrollOffset() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            val beforeScroll = scrollOffset()
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 540f) }
+            compose.waitUntil(5_000) { scrollOffset() > beforeScroll }
+            assertEquals(chipPosition, selectedFilter.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+            assertEquals(headingPosition, pinnedHeader.fetchSemanticsNode().boundsInRoot)
+            capture("wide-filters-en", landscape = true)
+            tap("activity-filters-toggle")
             capture("wide-receipt-en", landscape = true)
             language("fr-FR")
             compose.onNode(hasText("50,25 CKB") and hasAnyAncestor(hasTestTag("activity-detail-pane"))).assertIsDisplayed()
@@ -618,7 +788,7 @@ class WalletActivityLayoutTest {
         }
     }
 
-    private fun capture(name: String, landscape: Boolean) {
+    private fun capture(name: String, landscape: Boolean, fontScale: Float = 1f) {
         val test = InstrumentationRegistry.getInstrumentation()
         if (InstrumentationRegistry.getArguments().getString("stemActivityLayoutScreens") != "true") return
         compose.runOnUiThread { compose.activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -628,7 +798,7 @@ class WalletActivityLayoutTest {
         val screenshot = checkNotNull(test.uiAutomation.takeScreenshot())
         try {
             assertEquals(landscape, screenshot.width > screenshot.height)
-            assertEquals(1f, compose.activity.resources.configuration.fontScale)
+            assertEquals(fontScale, compose.activity.resources.configuration.fontScale)
             File(test.targetContext.filesDir, "activity-layout-$name.png").outputStream().use {
                 check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
             }

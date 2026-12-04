@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -136,7 +138,8 @@ internal fun CkbTypedHoldings(holdings: List<CkbTypedHolding>, query: String = "
     paymentActions: @Composable (CkbPaymentToken) -> Unit = {}, openActivity: (ActivityAsset) -> Unit) {
     var shown by rememberSaveable(query) { mutableIntStateOf(12) }
     Column(Modifier.padding(top = 10.dp).testTag("ckb-typed-holdings"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Heading(stringResource(R.string.ckb_other_holdings), compact = true)
+        Text(stringResource(R.string.ckb_other_holdings), Modifier.semantics { heading() },
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         for (holding in holdings.take(shown)) key(holding.hash) {
             CkbTypedHoldingRow(holding, enabled, holding.hash in pins, togglePin, paymentToken(holding.hash), paymentActions, openActivity)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -153,10 +156,11 @@ private fun CkbTypedHoldingRow(holding: CkbTypedHolding, enabled: Boolean, pinne
     fun amount(units: BigInteger) = "${localizedDecimal(capacity(units.toString()), locale)} CKB"
     val count = holding.cells.size
     val cells = pluralStringResource(R.plurals.ckb_holding_cells, count, NumberFormat.getIntegerInstance(locale).format(count))
-    val identity = token?.let { stringResource(R.string.payment_asset_type_hash, shortPaymentAssetHash(holding.hash)) }
-    val subtitle = listOfNotNull(identity, cells, amount(holding.capacity)).joinToString(" · ")
+    val identity = if (token == null) shortAssetId(holding.hash)
+        else stringResource(R.string.payment_asset_type_hash, shortPaymentAssetHash(holding.hash))
+    val subtitle = listOf(cells, amount(holding.capacity), identity).joinToString(" · ")
     Column(Modifier.testTag("ckb-holding-${holding.hash}")) {
-        DetailsDisclosure(token?.symbol ?: shortAssetId(holding.hash), subtitle = subtitle, pinned = pinned) {
+        DetailsDisclosure(token?.symbol ?: stringResource(R.string.ckb_holding_unidentified), subtitle = subtitle, pinned = pinned) {
             if (token != null) paymentActions(token)
             ReviewRow(stringResource(R.string.watch_asset_type_hash), holding.hash, identifier = true)
             WalletTextButton(onClick = { openActivity(token?.let(ActivityAsset::ckbToken) ?: holding.asset) }, enabled = enabled,

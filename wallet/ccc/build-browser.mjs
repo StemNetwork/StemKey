@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readDocument, readProfile } from "./browser-crypto.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -30,9 +31,15 @@ export async function buildBrowser(output, stemSdk = process.env.STEM_WALLET_WAS
     const source = resolve(here, "../browser");
     const root = resolve(output);
     if (root === source || root.startsWith(source + "/")) throw new Error("Build into a directory outside wallet/browser.");
+    const presetPath = process.env.STEM_WALLET_NETWORK_PROFILE;
+    const preset = presetPath ? readProfile(readDocument(await readFile(presetPath, "utf8"))) : null;
+    if (presetPath && !preset.ckb.rpc && !(stemSdk && preset.stem.rpc)) {
+        throw new Error("The bundled wallet profile needs a usable CKB node or a Stem node with the Stem SDK.");
+    }
     await mkdir(root, { recursive: true });
     await cp(source, root, { recursive: true });
     await Promise.all([
+        cp(join(here, "../android/app/src/main/res/font/geist_regular.ttf"), join(root, "geist_regular.ttf")),
         cp(join(here, "../android/app/src/main/res/font/geist_semibold.ttf"), join(root, "geist_semibold.ttf")),
         cp(join(here, "../android/app/src/main/assets/FONT-LICENSE.txt"), join(root, "FONT-LICENSE.txt")),
     ]);
@@ -42,7 +49,8 @@ export async function buildBrowser(output, stemSdk = process.env.STEM_WALLET_WAS
         await Promise.all(["stem_wasm.js", "stem_wasm_bg.wasm", "LICENSE"].map(name =>
             cp(join(stemSdk, name), join(wasmDirectory, name))));
     }
-    await writeFile(join(root, "browser-build.js"), `export const hasStemSdk = ${Boolean(stemSdk)};\n`);
+    await writeFile(join(root, "browser-build.js"), `export const hasStemSdk = ${Boolean(stemSdk)};\n` +
+        `export const recommendedProfile = ${JSON.stringify(preset)};\n`);
     const options = { bundle: true, platform: "browser", format: "esm", target: "chrome120",
         minify: true, legalComments: "linked", metafile: true };
     const [crypto, ripple, qr] = await Promise.all([

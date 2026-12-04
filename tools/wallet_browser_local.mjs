@@ -112,7 +112,7 @@ try {
         })()`));
     }
     async function receiveAddress(chain) {
-        await expand("Receive");
+        if (!await evaluate('!!document.querySelector(".wallet-receive-network")')) await click("Receive");
         return evaluate(`(() => {
             const select = document.querySelector('[aria-label="Receive network"]');
             if (![...select.options].some(option => option.value === ${JSON.stringify(chain)})) return null;
@@ -177,6 +177,15 @@ try {
     await cdp("Network.enable");
     if (!testPayment) await cdp("Network.setBlockedURLs", { urls: ["http://*", "https://*"] });
     await refresh();
+    await click("Connections", "#nav");
+    await see("HTTPS relay address");
+    const activeSubpage = () => evaluate(`[...document.querySelectorAll('.wallet-subnav [aria-current="page"]')]
+        .map(node => [node.dataset.walletSubpage, getComputedStyle(node, '::before').height])`);
+    assert.deepEqual(await activeSubpage(), [["devices", "2px"]]);
+    assert.ok(await evaluate("document.querySelector('input[type=url]').getBoundingClientRect().height >= 48"));
+    await click("Website connections");
+    assert.deepEqual(await activeSubpage(), [["websites", "2px"]]);
+    await click("Local wallet", "#nav");
     await click("Create wallet");
     await see("Save your recovery phrase");
     assert.equal(await evaluate("document.querySelectorAll('.phrase li').length"), 12);
@@ -186,6 +195,8 @@ try {
     await fill("main input[type=password]", password);
     await evaluate(`document.querySelectorAll('main input[type=password]')[1].value = ${JSON.stringify(password)}`);
     await click("Restore wallet");
+    await see("Network disconnected");
+    await click("Connect network");
     await click("Import network profile");
     await file(profileFile);
     await click("Review networks");
@@ -196,16 +207,20 @@ try {
     await click("Add account");
     await fill("main input", "Studio account");
     await click("Add account");
-    const stem = await receiveAddress("stem");
-    const ckb = await receiveAddress("ckb");
-    const copyAddressButtons = await evaluate(`[...document.querySelectorAll(".address-row button")].map(button => {
-        const { width, height } = button.getBoundingClientRect();
-        return [button.getAttribute("aria-label"), width, height];
-    })`);
-    assert.deepEqual(copyAddressButtons, [["Copy CKB address", 48, 48]]);
     if (!testPayment) await see("Connect to see your balance");
     await capture("wallet");
-    await copied('button[aria-label="Copy CKB address"]', "CKB address copied.", ckb);
+    const stem = await receiveAddress("stem");
+    const ckb = await receiveAddress("ckb");
+    const receiveQrLabel = await evaluate('document.querySelector(".wallet-receive-code canvas").getAttribute("aria-label")');
+    assert.equal(receiveQrLabel, "CKB receiving address QR code");
+    const copyAddressButtons = await evaluate(`[...document.querySelectorAll(".address-row button")].map(button => {
+        const { width, height } = button.getBoundingClientRect();
+        return [button.textContent.trim(), width >= 48 && height >= 48];
+    })`);
+    assert.deepEqual(copyAddressButtons, [["Copy CKB address", true]]);
+    await capture("receive");
+    await copied(".wallet-receive-code .address-row button", "CKB address copied.", ckb);
+    await click("‹ Local wallet");
 
     async function payments() {
         const readBook = () => evaluate("import(chrome.runtime.getURL('local-store.js')).then(module => module.load())");
@@ -221,6 +236,8 @@ try {
         assert.equal(await evaluate("document.documentElement.scrollHeight === innerHeight"), true);
         await capture("balance");
         await click("Send CKB");
+        await see("Studio account · Spendable balance · 1,000 CKB");
+        assert.equal(await evaluate("document.querySelector('#ckb-amount').getAttribute('aria-describedby')"), "payment-source");
         await fill("#ckb-recipient", testPayment.recipientAddress);
         await fill("#ckb-amount", "650");
         await capture("payment-send");
@@ -305,6 +322,8 @@ try {
         const badProfile = join(output, "wrong-chain.json");
         await writeFile(badProfile, JSON.stringify({ ...profile, ckb: { ...profile.ckb, genesis: "0x" + "11".repeat(32) } }));
         await click("Network settings");
+        await expand("Advanced network settings");
+        await click("Import network profile");
         await file(badProfile);
         await click("Review networks");
         await click("Save network profile");
@@ -325,6 +344,8 @@ try {
         assert.equal(await evaluate("document.documentElement.scrollHeight === innerHeight"), true);
         await capture("balance");
         await click("Send Stem");
+        await see("Studio account · Spendable balance · 1,000 CKB");
+        assert.equal(await evaluate("document.querySelector('#stem-amount').getAttribute('aria-describedby')"), "payment-source");
         await fill("#stem-recipient", testPayment.recipientAddress);
         await fill("#stem-amount", "650");
         await capture("payment-send");
@@ -518,12 +539,12 @@ try {
         await evaluate(`document.querySelectorAll('main input[type=password]')[1].value = ${JSON.stringify(password)};
             document.querySelector('main input[type=checkbox]').checked = true;`);
         await click("Create wallet");
-        await see("Choose a network profile");
+        await see("Network disconnected");
         assert.equal(await evaluate("document.querySelector('.phrase') === null"), true);
         await refresh();
         await see("Local wallet locked");
         await unlock(password);
-        await see("Choose a network profile");
+        await see("Network disconnected");
         console.log("Offline Chromium created and restored encrypted wallets and exported CKB and Stem message proofs.");
     }
 

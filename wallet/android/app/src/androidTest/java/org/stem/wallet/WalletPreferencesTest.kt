@@ -178,7 +178,7 @@ class WalletPreferencesTest {
         click("解锁")
         compose.waitUntil(20_000) { compose.runOnUiThread { model.unlocked && !model.busy } }
         assertEquals("Workshop", compose.runOnUiThread { model.accounts.selected.name })
-        awaitText("余额")
+        awaitText("Workshop")
         compose.onNodeWithTag("wallet-balance-stem").assertIsDisplayed()
         compose.onNodeWithTag("wallet-balance-ckb").assertIsDisplayed()
         capture("assets")
@@ -190,7 +190,7 @@ class WalletPreferencesTest {
         tap("wallet-account-sheet-close")
 
         compose.chooseAssetNetwork("receive", "ckb")
-        awaitText("在 CKB 收款")
+        compose.onNodeWithTag("wallet-receive-ckb").assertIsSelected()
         val address = compose.runOnUiThread { checkNotNull(model.account).getString("ckb") }
         compose.onNodeWithText(address).assertIsDisplayed()
         capture("receive")
@@ -237,11 +237,11 @@ class WalletPreferencesTest {
         choose("chinese", scroll = true)
         awaitText("钱包安全")
         tap("settings-network", scroll = true)
-        compose.onNodeWithTag("wallet-field:网络配置").assert(hasText("unfinished-network-draft"))
-        click("粘贴网络配置", scroll = true)
+        compose.onNodeWithTag("wallet-field:粘贴网络配置").assert(hasText("unfinished-network-draft"))
+        click("导入网络配置", scroll = true)
         assertEquals(address, compose.runOnUiThread { checkNotNull(model.account).getString("ckb") })
         assertEquals("zh-Hans", compose.runOnUiThread { AppCompatDelegate.getApplicationLocales().toLanguageTags() })
-        compose.navigateUp("设置")
+        compose.navigateUp("更多")
         compose.activityRule.scenario.recreate()
         awaitText("钱包安全")
         assertEquals(address, compose.runOnUiThread {
@@ -288,17 +288,17 @@ class WalletPreferencesTest {
                 .performSemanticsAction(SemanticsActions.OnClick)
             awaitText("账户")
             click("账户")
-            compose.navigateUp("设置")
+            compose.navigateUp("更多")
             awaitText("偏好设置")
             tap("settings-network", scroll = true)
-            click("粘贴网络配置", scroll = true)
-            fill("网络配置", "appearance-network-draft")
-            compose.navigateUp("设置")
+            click("导入网络配置", scroll = true)
+            fill("粘贴网络配置", "appearance-network-draft")
+            compose.navigateUp("更多")
             choose("dark", appearance = true, scroll = true)
             waitForSystemBarIcons(light = false)
             tap("settings-network", scroll = true)
-            compose.onNodeWithTag("wallet-field:网络配置").assert(hasText("appearance-network-draft"))
-            compose.navigateUp("设置")
+            compose.onNodeWithTag("wallet-field:粘贴网络配置").assert(hasText("appearance-network-draft"))
+            compose.navigateUp("更多")
             choose("system", appearance = true, scroll = true)
             waitForSystemBarIcons(light = true)
             compose.onNodeWithTag("wallet-appearance").assert(hasText("跟随系统"))
@@ -308,8 +308,8 @@ class WalletPreferencesTest {
             } }
             waitForSystemBarIcons(light = false)
             tap("settings-network", scroll = true)
-            compose.onNodeWithTag("wallet-field:网络配置").assert(hasText("appearance-network-draft"))
-            compose.navigateUp("设置")
+            compose.onNodeWithTag("wallet-field:粘贴网络配置").assert(hasText("appearance-network-draft"))
+            compose.navigateUp("更多")
 
             choose("light", appearance = true, scroll = true)
             waitForSystemBarIcons(light = true)
@@ -323,7 +323,7 @@ class WalletPreferencesTest {
             awaitText("CKB")
             capture("appearance-light-assets", light = true)
             compose.chooseAssetNetwork("receive", "ckb")
-            awaitText("在 CKB 收款")
+            compose.onNodeWithTag("wallet-receive-ckb").assertIsSelected()
             compose.onNodeWithText(address).assertIsDisplayed()
             capture("appearance-light-receive", light = true)
         } finally {
@@ -369,13 +369,13 @@ class WalletPreferencesTest {
             assertEquals(previous, compose.runOnUiThread { model.explorers() })
             fill("Stem 浏览器地址", "https://stem.example.test/workshop")
             click("保存浏览器设置")
-            awaitText("Stem 节点地址")
+            awaitText("Workshop devnet")
             click("区块浏览器", scroll = true)
             awaitText("Stem 浏览器地址")
             compose.onNodeWithTag("wallet-field:Stem 浏览器地址").assert(hasText("https://stem.example.test/workshop"))
             capture("explorer-settings")
             click("网络")
-            compose.navigateUp("设置")
+            compose.navigateUp("更多")
 
             val reloaded = ExplorerPreferences(test.targetContext)
             assertEquals("https://ckb.example.test/workshop", reloaded.forProfile(config).ckb.toString())
@@ -388,7 +388,7 @@ class WalletPreferencesTest {
             val account = compose.runOnUiThread { checkNotNull(model.account) }
             tap("wallet-tab-assets")
             compose.chooseAssetNetwork("receive", "ckb")
-            awaitText("在 CKB 收款")
+            compose.onNodeWithTag("wallet-receive-ckb").assertIsSelected()
             capture("explorer-receive")
             click("在区块浏览器中查看", scroll = true)
             click("指定收款金额", scroll = true)
@@ -398,7 +398,7 @@ class WalletPreferencesTest {
             compose.onNodeWithText("在区块浏览器中查看").assertDoesNotExist()
             compose.navigateUp("资产")
             compose.chooseAssetNetwork("receive", "stem")
-            awaitText("在 Stem 收款")
+            compose.onNodeWithTag("wallet-receive-stem").assertIsSelected()
             click("在区块浏览器中查看", scroll = true)
             compose.navigateUp("资产")
             tap("wallet-tab-activity")
@@ -424,12 +424,12 @@ class WalletPreferencesTest {
             click("区块浏览器", scroll = true)
             fill("Stem 浏览器地址", "")
             click("保存浏览器设置")
-            awaitText("Stem 节点地址")
-            compose.navigateUp("设置")
+            awaitText("Workshop devnet")
+            compose.navigateUp("更多")
             assertEquals(null, ExplorerPreferences(test.targetContext).forProfile(config).stem)
             tap("wallet-tab-assets")
             compose.chooseAssetNetwork("receive", "stem")
-            awaitText("在 Stem 收款")
+            compose.onNodeWithTag("wallet-receive-stem").assertIsSelected()
             compose.onNodeWithText("在区块浏览器中查看").assertDoesNotExist()
         } finally {
             test.removeMonitor(browser)
@@ -451,12 +451,20 @@ class WalletPreferencesTest {
     }
 
     private fun click(title: String, scroll: Boolean = false) {
+        if (title == compose.activity.getString(R.string.explorers) &&
+            compose.onAllNodes(hasText(title) and hasClickAction()).fetchSemanticsNodes().isEmpty()) {
+            click(compose.activity.getString(R.string.node_advanced), scroll = true)
+        }
         val node = compose.onNode(hasText(title) and hasClickAction())
         if (scroll) node.performScrollTo()
         node.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun tap(tag: String, scroll: Boolean = false) {
+        if (tag in setOf("wallet-language", "wallet-appearance") &&
+            compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty()) {
+            click(compose.activity.getString(R.string.preferences), scroll = true)
+        }
         val node = compose.onNodeWithTag(tag)
         if (scroll) node.performScrollTo()
         node.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)

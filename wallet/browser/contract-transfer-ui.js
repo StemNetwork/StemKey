@@ -1,30 +1,7 @@
 import * as transfers from "./contract-transfers.js";
 import { contractDate, contractLabel as t } from "./contract-labels.js";
 import { card, caption, detailOpener, element, field, heading, row } from "./dom.js";
-import qrcode from "./transfer-qr.js";
-
-function qrImage(code) {
-    const qr = qrcode(0, "M");
-    qr.addData(code);
-    qr.make();
-    const modules = qr.getModuleCount();
-    const pixels = 5;
-    const quiet = 4;
-    const size = (modules + 2 * quiet) * pixels;
-    const canvas = element("canvas", { className: "transfer-qr", width: size, height: size });
-    canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", t("transferQr"));
-    const drawing = canvas.getContext("2d");
-    drawing.fillStyle = "#fff";
-    drawing.fillRect(0, 0, size, size);
-    drawing.fillStyle = "#000";
-    for (let y = 0; y < modules; y++) {
-        for (let x = 0; x < modules; x++) {
-            if (qr.isDark(y, x)) drawing.fillRect((x + quiet) * pixels, (y + quiet) * pixels, pixels, pixels);
-        }
-    }
-    return canvas;
-}
+import { walletQr } from "./wallet-qr.js";
 
 function labelFor(row) {
     return (row.title ?? t(row.result ? "signatures" : "incoming")).replace(/\p{Bidi_Control}/gu, "\uFFFD");
@@ -108,7 +85,7 @@ export function contractTransferDesk({ button, action, form, submit, download, f
         if (inbox.ready) return [title, backlink(), actions];
         const code = input({ type: "text", readOnly: true, value: inbox.code, spellcheck: false, className: "transfer-code" });
         return [title, backlink(),
-            element("div", { className: "transfer-invitation" }, qrImage(inbox.code),
+            element("div", { className: "transfer-invitation" }, walletQr(inbox.code, t("transferQr")),
                 element("div", { className: "stack" }, caption(t("transferQrHelp")),
                     field(t("transferRelay"), element("code", {}, inbox.relay)), field(t("transferCode"), code),
                     row(button(t("transferCopy"), () => action(() => navigator.clipboard.writeText(inbox.code), t("transferCopied")),

@@ -155,6 +155,33 @@ HTTPS CKB endpoint. For emulator devnet connections, use the debug APK and
 the host address `10.0.2.2`. Android can connect to a Stem HTTPS wallet gateway
 or reach a native Jolteon TCP client port over a trusted network.
 
+## Shared interface conventions
+
+| Element | Android and Chromium |
+| --- | --- |
+| Account and network | Name the selected account. Use **Stem** and **CKB** as ledger labels and **CKB** as the capacity unit. Pair each home balance with its ledger mark and text. |
+| Amounts | Use tabular digits for headline balances, locale-aware grouping, and up to eight fractional digits for CKB. Keep the unit beside the value. Reserve a dash for an unknown balance and show its status. |
+| Payment source | Place the funding ledger, current account and available capacity together beside the amount. Label a retained value after an unsuccessful refresh. Show the fee and total debit at review. |
+| Receive | Keep the selected network, account, QR, address and copy action together. A network change updates both the visible address and the QR payload. |
+| Actions | Use a visible verb and a Phosphor icon for Send and Receive. Use a solid mineral-blue face for the primary action, a 48 dp or CSS pixel minimum target, and a visible keyboard focus indicator. |
+| Layout | Use dividers between related balances and holdings. Allow long names and amounts to wrap. On Android, stack balances at large text sizes. On a wide screen, scroll the history independently of its title. Android keeps the expanded filters above the records. Chromium restores the selected receipt and list position when returning to history. |
+
+| Color role | Light | Dark |
+| --- | --- | --- |
+| Background | `#F4F6F9` | `#101923` |
+| Text | `#172538` | `#EDF3FC` |
+| Supporting text | `#41556D` | `#BBC9DC` |
+| Action | `#264E94` | `#ACC8F7` |
+| Success | `#17634A` | `#91D5B6` |
+| Secondary action fill | `#E8EFF9` | `#1E2D40` |
+| Selected surface | `#DFEAF8` | `#243B55` |
+| Form surface | `#FFFFFF` | `#172331` |
+| Control outline | `#637790` | `#8198B2` |
+
+Use Geist regular for body text and semibold for headings and actions, with system glyph fallback. Related rows share a divider. A form that needs a separate surface uses a 10 dp or CSS pixel radius. Give text fields and action buttons a minimum target height of 48 dp or CSS pixels. Each navigation group exposes one current item with a visible marker. Keyboard focus has its own indicator.
+
+On the Android asset overview, when both ledger balances are unavailable, show one message with a connection action. When just one ledger fails, place the status in that ledger’s row and keep the other balance visible.
+
 ## Display preferences
 
 Use **Settings → Preferences → Language** or **Language** on the locked wallet to
@@ -1034,17 +1061,25 @@ STEM_WALLET_WASM_DIR="$PWD/target/wallet-browser/stem-sdk" npm run --prefix wall
 ```
 
 Open **StemKey** from the extensions menu. In **Local wallet**, create a
-wallet or restore an English BIP39 recovery phrase, set a browser password,
-and import a StemKey network profile. The browser derives CKB and
-Stem addresses for each named account. **Message proofs** supports writing or
+wallet or restore an English BIP39 recovery phrase and set a browser password.
+Choose **Connect network** from the account. If the build includes a recommended
+network, StemKey asks for node access and verifies the network identity before
+using it. To use custom nodes, open **Advanced network settings** and import the
+profile provided by your network operator. **Receive** lets you select CKB or
+Stem and copy or scan the address for the selected account. **Message proofs** supports writing or
 importing a request, reviewing its exact text, signing and exporting the JSON.
 Verify proofs from either platform, including while the local wallet is locked.
 The local signing session locks on page reload or after five minutes of inactivity.
 
-To send ordinary CKB from the browser, import a profile with an indexed
+To bundle a recommended network in a distribution, set
+`STEM_WALLET_NETWORK_PROFILE` to the path of the approved profile JSON
+when running the browser build. The build requires a usable CKB node or
+a Stem gateway with the Stem SDK for a recommended network.
+
+To send ordinary CKB from the browser, connect a profile with an indexed
 CKB RPC endpoint and its standard secp256k1 dependency. The endpoint
 can use HTTPS or a loopback HTTP address for a local node. Select an account
-and choose **Load CKB balance** to grant node access and see the indexed
+and choose **Connect network** next to that balance to grant node access and see the indexed
 spendable balance. **Send CKB** opens the payment form. Review the amount,
 recipient, fee, change, funding Cells and transaction ID before choosing
 **Sign and send**.

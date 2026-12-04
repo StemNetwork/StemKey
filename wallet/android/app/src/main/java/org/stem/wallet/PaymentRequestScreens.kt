@@ -262,7 +262,8 @@ private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: 
         val copyLabel = stringResource(if (paymentMode) R.string.copy_payment_link else R.string.copy_address)
         val copyAction = if (paymentMode) ({ copy(requestLabel, payload, linkCopied) }) else copyAddress
         val actions: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().then(if (paymentMode) Modifier.testTag("wallet-payment-link-actions") else Modifier)) {
+            Column(Modifier.fillMaxWidth().then(if (paymentMode) Modifier.testTag("wallet-payment-link-actions")
+                else Modifier.testTag("wallet-receive-address-share"))) {
                 WalletActionPair(shareLabel, copyLabel, withIcons = true,
                     first = { size ->
                         WalletPrimaryButton(shareLabel, sharePayload, size,
@@ -297,13 +298,7 @@ private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: 
                 if (request != null) ReceiveQrModes(paymentMode) { addressOnly = !it }
             }
         }
-        val fixedActions: (@Composable () -> Unit)? = if (!wide && payload.isNotEmpty()) ({
-            Column(Modifier.fillMaxWidth()) {
-                SnackbarHost(snackbar)
-                actions()
-            }
-        }) else null
-        Page(Modifier.fillMaxSize(), footer = fixedActions, compact = wide) {
+        Page(Modifier.fillMaxSize(), compact = wide) {
             PageHeading(if (selectNetwork == null) title else stringResource(R.string.receive),
                 if (selectNetwork == null) contextLine else accountName, backText, back = back)
             if (selectNetwork != null) FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,15 +310,16 @@ private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: 
                 renderQr(Modifier.width(wideQrSize))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     codeContext()
-                    actions()
+                    if (payload.isNotEmpty()) actions()
                     receiveActions()
                     if (!paymentMode) addressDetails()
                 }
             } else {
                 codeContext()
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    renderQr(Modifier.widthIn(max = if (paymentMode) 208.dp else 232.dp).fillMaxWidth())
+                    renderQr(Modifier.widthIn(max = 208.dp).fillMaxWidth())
                 }
+                if (payload.isNotEmpty()) actions()
                 receiveActions()
                 if (!paymentMode) addressDetails()
             }
@@ -344,7 +340,7 @@ private fun ReceiveAddressPage(chain: RecipientChain, address: String, profile: 
                 ExplorerAction(explorers?.address(chain, address))
             }
         }
-        if (fixedActions == null) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 8.dp))
     }
 }
 

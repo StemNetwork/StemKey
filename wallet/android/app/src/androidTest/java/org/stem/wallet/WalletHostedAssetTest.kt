@@ -155,9 +155,9 @@ class WalletHostedAssetTest {
                 val stemRecipient = NativeWallet.json("account", JSONObject().put("profile", profile).put("account_index", 1), phrase)
                 val recipientInput = compose.onNodeWithTag("wallet-field:Recipient")
                 recipientInput.performTextReplacement(stemRecipient.getString("stem"))
-                compose.onNodeWithText("Stem").assertExists()
+                compose.onNodeWithText("Pay from Stem balance").assertExists()
                 recipientInput.performTextReplacement(stemRecipient.getString("ckb"))
-                compose.onNodeWithText("CKB", substring = false).assertExists()
+                compose.onNodeWithText("Pay from CKB balance").assertExists()
                 compose.onNodeWithTag("wallet-field:Amount in CKB").performTextReplacement("100")
                 compose.onNodeWithText("Review transaction").performClick()
                 await(model, "prepare automatic CKB payment") {

@@ -244,13 +244,13 @@ private fun WalletAction(
     val state = buttonState(interactions, enabled)
     val transition = updateTransition(state, label = "Wallet action")
     val fill = when (face) {
-        ButtonFace.PRIMARY -> scheme.secondary
+        ButtonFace.PRIMARY -> scheme.primary
         ButtonFace.SECONDARY -> if (dark) Color(0xFF1E2D40) else Color(0xFFE8EFF9)
         ButtonFace.TEXT -> Color.Transparent
         ButtonFace.DESTRUCTIVE -> scheme.error
     }
     val ink = when (face) {
-        ButtonFace.PRIMARY -> scheme.onSecondary
+        ButtonFace.PRIMARY -> scheme.onPrimary
         ButtonFace.DESTRUCTIVE -> if (dark) scheme.onPrimary else scheme.onSecondary
         else -> scheme.primary
     }

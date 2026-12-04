@@ -1140,7 +1140,7 @@ class WalletNativePaymentAssetsTest {
         val rpc = URI(profile.getJSONObject("ckb").getString("rpc"))
         val type = JSONObject().put("code_hash", testHash("ab")).put("hash_type", "type").put("args", testHash("cd"))
         val typeHash = NativeWallet.run("ckb_script_hash", type).toString()
-        val hashLabel = shortAssetId(typeHash)
+        val holdingTitle = "Unnamed CKB holding"
         val group = "ckb-holding-$typeHash"
         val accounts = WalletAccounts.initial.rename(0, "Studio").add("Reserve").select(0)
         val network = profile.getJSONObject("ckb").getString("genesis") + "/" + profile.getJSONObject("stem").getString("genesis")
@@ -1169,9 +1169,9 @@ class WalletNativePaymentAssetsTest {
                 compose.onNodeWithTag(assetOption).assertTextContains("Cell type · CKB").assertIsDisplayed()
             }
             try {
-                awaitText(hashLabel)
+                awaitText(holdingTitle)
                 val scope = hasAnyAncestor(hasTestTag(group))
-                compose.onNode(hasText("2 Cells · 550 CKB") and scope).performScrollTo().assertIsDisplayed()
+                compose.onNode(hasText("2 Cells · 550 CKB · ${shortAssetId(typeHash)}") and scope).performScrollTo().assertIsDisplayed()
                 compose.runOnUiThread {
                     val ckb = model.tokens.first().id
                     val spore = model.spores.first().originalTypeHash
@@ -1183,7 +1183,8 @@ class WalletNativePaymentAssetsTest {
                 tag("asset-search-toggle", scroll = true)
                 field("Asset name or ID").performTextReplacement(typeHash)
                 hideAssetSearchKeyboard()
-                click(hashLabel, scroll = true)
+                compose.onNode(hasText(holdingTitle) and scope and hasClickAction()).performScrollTo()
+                    .performSemanticsAction(SemanticsActions.OnClick)
                 compose.onNode(hasText(typeHash) and scope).performScrollTo().assertIsDisplayed()
                 click("Type script", scroll = true)
                 compose.onNode(hasText(testHash("ab")) and scope).performScrollTo().assertIsDisplayed()
@@ -1242,13 +1243,13 @@ class WalletNativePaymentAssetsTest {
                 awaitText("139.5 TKN")
                 val list = compose.onNodeWithTag("watch-assets")
                 list.performScrollToNode(hasTestTag(group))
-                compose.onNode(hasText("2 Cells · 550 CKB") and scope).assertIsDisplayed()
+                compose.onNode(hasText("2 Cells · 550 CKB", substring = true) and scope).assertIsDisplayed()
                 compose.runOnUiThread { language.value = "zh-Hans"; dark.value = false }
                 list.performScrollToNode(hasTestTag(group))
-                compose.onNode(hasText("2 个 Cell · 550 CKB") and scope).assertIsDisplayed()
+                compose.onNode(hasText("2 个 Cell · 550 CKB", substring = true) and scope).assertIsDisplayed()
                 capture("ckb-typed-watched-light-zh")
                 compose.runOnUiThread { language.value = "en"; dark.value = true }
-                click(hashLabel)
+                compose.onNode(hasText(holdingTitle) and scope and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
                 list.performScrollToNode(hasTestTag("ckb-holding-activity-$typeHash"))
                 tag("ckb-holding-activity-$typeHash")
                 awaitText("+2 Cells")

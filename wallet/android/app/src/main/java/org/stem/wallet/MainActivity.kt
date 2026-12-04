@@ -15,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -184,6 +185,7 @@ internal val CardPadding = 12.dp
 internal val CardInsets = PaddingValues(horizontal = CardPadding, vertical = 8.dp)
 internal val ControlHeight = 48.dp
 private val AmountAutoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp, stepSize = 1.sp)
+private val HomeBalanceAutoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 40.sp, stepSize = 1.sp)
 private val CompactAmountAutoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 30.sp, stepSize = 1.sp)
 
 private enum class View { ASSETS, BRIDGE, ACTIVITY, PENDING_ACTIVITY, SETTINGS, SEND, QUICK_SEND, PAYMENT_DRAFTS, RECEIVE, PROOF, INTERCELL, SPORES, STAKE, REWARDS, MARKETS, MARKET_ORDER,
@@ -2237,6 +2239,7 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
     val available = model.account != null && !model.busy
     val hasSendBalance = model.stemBalance != null || model.ckbBalance != null
     val bothBalancesUnavailable = listOf(model.stemStatus, model.ckbStatus).all { it != null && it != NODE_CATCHING_UP }
+    val sharedBalanceError = model.account != null && model.profile != null && !hasSendBalance && bothBalancesUnavailable
     val canBrowse = model.account != null || model.tokens.isNotEmpty() || model.spores.isNotEmpty() ||
         model.profile?.has("capped_token") == true || model.profile?.has("collectible") == true
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -2258,19 +2261,20 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val paired = maxWidth >= 310.dp && LocalDensity.current.fontScale <= 1.2f
                         val stem: @Composable () -> Unit = {
-                            AssetBalanceRow(RecipientChain.STEM, model.stemBalance, model.stemStatus, model.account != null, paired) {
+                            AssetBalanceRow(RecipientChain.STEM, model.stemBalance, model.stemStatus, model.account != null, sharedBalanceError) {
                                 details = RecipientChain.STEM
                             }
                         }
                         val ckb: @Composable () -> Unit = {
-                            AssetBalanceRow(RecipientChain.CKB, model.ckbBalance, model.ckbStatus, model.account != null, paired) {
+                            AssetBalanceRow(RecipientChain.CKB, model.ckbBalance, model.ckbStatus, model.account != null, sharedBalanceError) {
                                 details = RecipientChain.CKB
                             }
                         }
                         if (paired) {
-                            Row(Modifier.height(IntrinsicSize.Min)) {
+                            Row(Modifier.fillMaxWidth().drawBehind {
+                                drawLine(colors.outlineVariant, Offset(center.x, 0f), Offset(center.x, size.height), 1.dp.toPx())
+                            }) {
                                 Box(Modifier.weight(1f).padding(end = 10.dp)) { stem() }
-                                VerticalDivider(color = colors.outlineVariant)
                                 Box(Modifier.weight(1f).padding(start = 10.dp)) { ckb() }
                             }
                         } else Column {
@@ -2284,8 +2288,8 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
             }
             Row(Modifier.fillMaxWidth().testTag("asset-home-actions"), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                AssetHomeAction(stringResource(R.string.send), R.drawable.stemkey_ic_arrow_up_right,
-                    Modifier.weight(1f).testTag("wallet-send"), available && hasSendBalance, send)
+                WalletPrimaryButton(stringResource(R.string.send), send, Modifier.weight(1f).testTag("wallet-send"),
+                    available && hasSendBalance, icon = R.drawable.stemkey_ic_arrow_up_right)
                 AssetHomeAction(stringResource(R.string.receive), R.drawable.stemkey_ic_arrow_down_left,
                     Modifier.weight(1f).testTag("wallet-receive"), available, receive)
                 if (model.profile?.has("intent_lock") == true && model.account != null) {
@@ -2298,8 +2302,10 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
                 if (bothBalancesUnavailable) {
                     WalletTextButton(onClick = setup, enabled = !model.busy, icon = R.drawable.stemkey_ic_wifi_slash,
                         modifier = Modifier.fillMaxWidth().testTag("wallet-send-balance-status")) {
-                        Text(status, Modifier.weight(1f), color = colors.onSurfaceVariant)
-                        Text(stringResource(R.string.node_check_connection))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(status, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.node_check_connection))
+                        }
                     }
                 } else {
                     Text(status, Modifier.testTag("wallet-send-balance-status").semantics { liveRegion = LiveRegionMode.Polite },
@@ -2353,15 +2359,8 @@ private fun Assets(model: WalletModel, modifier: Modifier, browsingDetail: Boole
 
 @Composable
 private fun AssetHomeAction(label: String, icon: Int, modifier: Modifier, enabled: Boolean, action: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    WalletTextButton(action, modifier, enabled, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(38.dp).background(colors.surfaceVariant, ControlShape), contentAlignment = Alignment.Center) {
-                WalletGlyph(icon, 20.dp)
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
+    WalletSecondaryButton(action, modifier, enabled, icon = icon) {
+        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
@@ -2716,12 +2715,12 @@ private fun AccountPickerSection(label: Int) {
 
 @Composable
 private fun AssetBalanceRow(chain: RecipientChain, balance: Balance?, status: String?, enabled: Boolean,
-    paired: Boolean, details: () -> Unit) {
+    sharedBalanceError: Boolean, details: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val key = chain.profileKey
     val indexedAt = balance?.height?.let { stringResource(R.string.block_number, it.toString()) }
     val issue = when {
-        status == null -> null
+        status == null || sharedBalanceError -> null
         status == NODE_CATCHING_UP -> stringResource(R.string.activity_node_catching_up)
         balance != null -> stringResource(R.string.balance_overview_stale)
         else -> stringResource(R.string.balance_overview_unavailable)
@@ -2746,11 +2745,12 @@ private fun AssetBalanceRow(chain: RecipientChain, balance: Balance?, status: St
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = details)
             .padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(chain.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                ChainMark(chain, size = 18.dp)
+                Text(chain.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 if (enabled) WalletGlyph(R.drawable.stemkey_ic_caret_right, 14.dp, color = colors.onSurfaceVariant)
             }
             CapacityHeadline(value, Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("animated-balance-value"),
-                compact = paired, unit = if (balance == null) "" else "CKB")
+                autoSize = HomeBalanceAutoSize, unit = if (balance == null) "" else "CKB")
             notes()
         }
     }
@@ -2789,7 +2789,8 @@ internal fun AnimatedBalance(value: String?, compact: Boolean = false, modifier:
 
 @Composable
 internal fun CapacityHeadline(number: String, modifier: Modifier = Modifier, compact: Boolean = false,
-    textAlign: TextAlign = TextAlign.Start, unit: String = "CKB") {
+    textAlign: TextAlign = TextAlign.Start, unit: String = "CKB",
+    autoSize: TextAutoSize = if (compact) CompactAmountAutoSize else AmountAutoSize) {
     val unitStyle = MaterialTheme.typography.titleSmall.toSpanStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val amount = buildAnnotatedString {
         append(number)
@@ -2799,7 +2800,7 @@ internal fun CapacityHeadline(number: String, modifier: Modifier = Modifier, com
         }
     }
     Text(amount, modifier, color = MaterialTheme.colorScheme.onSurface, textAlign = textAlign, maxLines = 2,
-        autoSize = if (compact) CompactAmountAutoSize else AmountAutoSize,
+        autoSize = autoSize,
         style = if (compact) WalletTypography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp) else WalletTypography.headlineLarge)
 }
 
@@ -3676,6 +3677,7 @@ private fun Send(model: WalletModel, action: Action, asset: BridgeToken?, spore:
             DecimalField(stringResource(R.string.mapped_amount_ckb), amount, amountValue, { value -> edit { copy(amount = value) } })
             TransferData(payload, { draft.payload = it }, stringResource(R.string.use_transfer_file), !model.busy)
         } else if (!action.spore) {
+            if (recipientChain != null) PaymentSource(model, recipientChain)
             if (asset != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (recipientChain != null) PaymentAssetIdentity(asset.paymentOption(recipientChain).typeHash)
                 DecimalField(stringResource(R.string.amount_named, asset.symbol), tokens, checkNotNull(tokenValue),
@@ -4416,6 +4418,7 @@ internal fun ActivityFeed(entries: List<Receipt>, modifier: Modifier, scroll: La
         openReceipt = { open(it.id) })
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ActivityTimeline(
     entries: List<ActivityListItem>,
@@ -4434,6 +4437,7 @@ internal fun ActivityTimeline(
     assetSubtitle: String? = null,
     extraItems: LazyListScope.() -> Unit = {},
     headerAction: (@Composable () -> Unit)? = null,
+    pinnedControls: (@Composable () -> Unit)? = null,
     controls: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -4445,9 +4449,8 @@ internal fun ActivityTimeline(
     val today = LocalDate.now(zone)
     val locale = walletLocale()
     val dates = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-    LazyColumn(modifier.testTag("wallet-activity"), state = scroll, contentPadding = PaddingValues(PageGutter, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item(key = "activity-header") {
+    val header: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).testTag("activity-list-header")) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -4458,13 +4461,22 @@ internal fun ActivityTimeline(
                         if (back == null) Heading(title)
                         else PageHeading(title, asset.label, backLabel ?: stringResource(R.string.back_assets), back = back)
                     }
-                    else if (asset == null || back == null) Heading(stringResource(R.string.activity))
+                    else if (asset == null || back == null) Heading(stringResource(R.string.activity), compact = pinnedControls != null)
                     else PageHeading(stringResource(R.string.asset_activity, asset.label), assetSubtitle,
                         backLabel = backLabel ?: stringResource(R.string.back_asset), back = back)
                 }
                 headerAction?.invoke()
             }
+            if (pinnedControls != null) {
+                pinnedControls()
+                HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            }
         }
+    }
+    LazyColumn(modifier.testTag("wallet-activity"), state = scroll, contentPadding = PaddingValues(PageGutter, 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (pinnedControls != null) stickyHeader(key = "activity-header") { header() }
+        else item(key = "activity-header") { header() }
         if (controls != null) item(key = "activity-controls") { controls() }
         extraItems()
         if (entries.isEmpty() && empty != null) item(key = "activity-empty") { Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant) }

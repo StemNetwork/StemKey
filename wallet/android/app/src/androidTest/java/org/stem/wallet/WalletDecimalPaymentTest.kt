@@ -40,7 +40,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
-import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
@@ -115,7 +115,7 @@ class WalletDecimalPaymentTest {
             send.assertIsNotEnabled()
             receive.assertIsEnabled()
             await { compose.runOnUiThread { model.ckbStatus != null && model.stemStatus != null } }
-            sendStatus.assertTextContains("Balance unavailable").assertTextContains("Check connection")
+            sendStatus.assertTextContains("Balance unavailable", substring = true).assertTextContains("Check connection")
             send.assertIsNotEnabled()
             receive.assertIsEnabled()
             capture("home-balance-unavailable-dark-en")
@@ -128,15 +128,24 @@ class WalletDecimalPaymentTest {
             sendStatus.assertDoesNotExist()
             send.performScrollTo()
             tagClick("wallet-send")
-            compose.onNodeWithTag("wallet-send-stem").assertIsEnabled()
-            compose.onNodeWithTag("wallet-send-ckb").assertIsNotEnabled()
-            tagClick("wallet-send-stem")
-            compose.onNodeWithText("Send on Stem").assertIsDisplayed()
+            compose.onNodeWithTag("wallet-quick-send").assertIsDisplayed()
+            val stemAddress = address(1, "stem")
+            field("Recipient").performTextReplacement(firstAddress)
+            field("Amount in CKB").performTextReplacement("128,50")
+            compose.onNodeWithText("Pay from CKB balance").assertIsDisplayed()
+            compose.onNodeWithTag("wallet-payment-source").assertTextContains("Balance unavailable", substring = true)
+            button("Review transaction").assertIsNotEnabled()
+            click("Max", scroll = true)
+            compose.onNode(hasText("Balance unavailable") and hasAnyAncestor(hasTestTag("payment-maximum-preview"))).assertExists()
+            click("Enter amount", scroll = true)
+            field("Recipient").performTextReplacement(stemAddress)
+            compose.onNodeWithText("Pay from Stem balance").assertIsDisplayed()
+            field("Amount in CKB").assertTextContains("128,50")
+            button("Review transaction").assertIsEnabled()
             tagClick("wallet-up-link")
             setBalances(failCkb = false, failStem = false)
             await { compose.runOnUiThread { model.unlocked && !model.busy && model.ckbBalance != null } }
             compose.chooseAssetNetwork("send", "ckb")
-            val stemAddress = address(1, "stem")
             val wrongChain = "This is a Stem address. Enter a CKB address for this payment."
             field("Amount in CKB").performTextReplacement("128,50")
             field("CKB recipient").performTextReplacement(stemAddress)
@@ -168,6 +177,7 @@ class WalletDecimalPaymentTest {
 
             compose.runOnUiThread { language.value = "fr-FR" }
             field("Amount in CKB").performTextReplacement("128,50000001")
+            click("Payment options", scroll = true)
             click("Change fee", scroll = true)
             field("Fee in CKB").assertTextContains("0,001")
             field("Fee in CKB").performTextReplacement("0,001200001")
@@ -199,6 +209,7 @@ class WalletDecimalPaymentTest {
             field("Amount in CKB").assertTextContains("128,50000001")
 
             compose.onNodeWithTag("send-add-recipient").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            click("Payment options", scroll = true)
             click("Change fee", scroll = true)
             field("Fee in CKB").performTextReplacement("0,001200001")
             field("Fee in CKB").performImeAction()
@@ -358,13 +369,12 @@ class WalletDecimalPaymentTest {
 
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("stemDecimalScreens") != "true") return
-        compose.waitForIdle()
-        compose.waitUntil(5_000) {
-            compose.runOnUiThread {
-                ViewCompat.getRootWindowInsets(compose.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
-            }
+        compose.runOnUiThread {
+            val window = compose.activity.window
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
         }
-        SystemClock.sleep(200)
+        compose.waitForIdle()
+        SystemClock.sleep(280)
         val bitmap = checkNotNull(test.uiAutomation.takeScreenshot())
         try {
             assertEquals(1080, bitmap.width)

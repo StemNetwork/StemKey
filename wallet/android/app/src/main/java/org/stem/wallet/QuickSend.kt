@@ -19,6 +19,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -47,11 +50,13 @@ internal fun QuickSend(model: WalletModel, modifier: Modifier,
     val amount = form.amount.capacity()
     val fee = draftScope?.emptyDraft()?.fee?.capacity()?.canonical
     val validForm = if (recipient != null && fee != null) form.copy(recipient = recipient, fee = DecimalInput(fee)) else null
-    val maximumRequest = if (form.maximum && chain != null && recipient != null && fee != null)
+    val sourceAvailable = chain != null && model.paymentBalance(chain) != null
+    val maximumRequest = if (form.maximum && sourceAvailable && chain != null && recipient != null && fee != null)
         MaximumPaymentRequest(chain, recipient, fee, emptyList(), CellSelectionMode.EXACT) else null
     val maximumState = rememberMaximumPayment(model, maximumRequest)
     val quote = maximumState.quote
-    val ready = if (isLink) !checking else validForm != null && (if (form.maximum) quote != null else amount.canonical != null)
+    val ready = if (isLink) !checking else sourceAvailable && validForm != null &&
+        (if (form.maximum) quote != null else amount.canonical != null)
     val invalidMessage = stringResource(R.string.quick_send_invalid_recipient)
     val emptyClipboard = stringResource(R.string.quick_send_empty_clipboard)
 
@@ -115,19 +120,23 @@ internal fun QuickSend(model: WalletModel, modifier: Modifier,
                 })
             RecipientActions(!model.busy, { pasted -> if (pasted.isNullOrBlank()) error = emptyClipboard else updateRecipient(pasted) },
                 scan = { focus.clearFocus(); scanner = true }, saved = { focus.clearFocus(); recipients = true })
-            if (chain != null && recipient != null) {
-                ReviewRow(stringResource(R.string.network), chain.label)
-                RecipientIdentityHint(model, chain, recipient, manageContact = true)
-            }
+            if (chain != null && recipient != null) RecipientIdentityHint(model, chain, recipient, manageContact = true)
             if (candidates.size > 1) FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (candidate in candidates.keys) WalletFilterChip(chain == candidate, { explicitChain = candidate },
                     label = { Text(candidate.label) })
             }
         }
         if (!isLink) {
+            if (chain != null) PaymentSource(model, chain)
             if (form.maximum) {
+                val missing = when {
+                    chain == null || recipient == null -> R.string.payment_maximum_recipient
+                    !sourceAvailable -> model.unavailablePaymentBalance(chain)
+                    fee == null -> R.string.payment_maximum_fee_required
+                    else -> null
+                }
                 MaximumPaymentPreview(maximumState, includesAssets = false,
-                    missingInput = R.string.payment_maximum_recipient.takeIf { maximumRequest == null }, enabled = !model.busy)
+                    missingInput = missing, enabled = !model.busy)
             } else DecimalField(stringResource(R.string.amount_in_ckb), form.amount, amount, { form = form.copy(amount = it) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (chain != null || form.maximum) WalletTextButton(onClick = {
@@ -159,5 +168,40 @@ internal fun QuickSend(model: WalletModel, modifier: Modifier,
                 advanced(selected.chain, requestScope, selected.newDraft())
             }
         }, replacement = PaymentRequestReplacement("", form.amount, form.maximum, resetCells = false))
+    }
+}
+
+private fun WalletModel.paymentBalance(chain: RecipientChain) = when (chain) {
+    RecipientChain.CKB -> ckbBalance
+    RecipientChain.STEM -> stemBalance
+}
+
+private fun WalletModel.paymentBalanceStatus(chain: RecipientChain) =
+    if (chain == RecipientChain.CKB) ckbStatus else stemStatus
+
+private fun WalletModel.unavailablePaymentBalance(chain: RecipientChain) = when (paymentBalanceStatus(chain)) {
+    null, NODE_CATCHING_UP -> R.string.balance_checking
+    else -> R.string.balance_overview_unavailable
+}
+
+@Composable
+internal fun PaymentSource(model: WalletModel, chain: RecipientChain) {
+    val balance = model.paymentBalance(chain)
+    val status = model.paymentBalanceStatus(chain)
+    val locale = walletLocale()
+    val formatter = remember(locale) { capacityNumberFormat(locale) }
+    val amount = balance?.let { formatter.format(it.shannons.toBigDecimal().movePointLeft(8)) }
+    val detail = when {
+        amount != null && status != null -> stringResource(R.string.transfer_last_balance, "$amount CKB")
+        amount != null -> stringResource(R.string.payment_asset_available, amount, "CKB")
+        else -> stringResource(model.unavailablePaymentBalance(chain))
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().testTag("wallet-payment-source").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.pay_from_network_balance, chain.label), style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.payment_source_detail, model.accounts.selected.displayName(), detail),
+            Modifier.testTag("wallet-payment-source-balance"), color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall)
     }
 }

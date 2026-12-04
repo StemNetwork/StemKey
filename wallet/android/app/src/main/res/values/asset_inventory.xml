@@ -108,4 +108,5 @@
     <string name="asset_creation_options">Creation options</string>
     <string name="asset_options">Asset options</string>
     <string name="asset_swap_action">Swap</string>
+    <string name="ckb_holding_unidentified">Unnamed CKB holding</string>
 </resources>

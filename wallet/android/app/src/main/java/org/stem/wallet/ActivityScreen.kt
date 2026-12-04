@@ -2,6 +2,8 @@ package org.stem.wallet
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -531,6 +533,64 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
     val assetSubtitle = selected?.let { chain ->
         activeAsset?.typeHash(chain)?.takeIf(String::isNotBlank)?.let { "${chain.label} · ${shortAssetId(it)}" }
     }
+    val wide = expandedWalletLayout()
+    val filterEditor: @Composable () -> Unit = {
+        if (state.showSearch) {
+            Column(Modifier.fillMaxWidth().testTag("activity-search-panel").padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Field(stringResource(R.string.activity_find), draft, { state.searchText = it.take(MAX_ACTIVITY_SEARCH_LENGTH + 1) },
+                    autoCorrect = false, onSearch = ::submitSearch, isError = draftTooLong,
+                    leadingIcon = R.drawable.stemkey_ic_magnifying_glass,
+                    placeholder = stringResource(if (assetSearch == null) R.string.activity_find_id_hint else R.string.activity_find_hint),
+                    clearSearch = { state.searchText = "" })
+                val issue = when {
+                    draftTooLong -> stringResource(R.string.activity_find_too_long, MAX_ACTIVITY_SEARCH_LENGTH)
+                    editing && assetSearch == null && draftId == null -> stringResource(R.string.full_transaction_id)
+                    else -> null
+                }
+                if (issue != null) Text(issue, color = if (draftTooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (filtersOpen) {
+            Column(Modifier.fillMaxWidth().testTag("activity-filters-panel").padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (fixed == null) ActivityChoices {
+                    ActivityChip(stringResource(R.string.all_chains), selected == null, { state.chain = null }, tag = "activity-filter-any")
+                    for (chain in ActivityChain.entries) {
+                        ActivityChip(chain.label, selected == chain, { state.chain = chain }, tag = "activity-filter-${chain.name.lowercase()}")
+                    }
+                } else Text(fixed.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (multipleAccounts) ActivityChoices {
+                    ActivityChip(stringResource(R.string.this_account), !allAccounts, { state.allAccounts = false }, tag = "activity-scope-current")
+                    ActivityChip(stringResource(R.string.all_accounts), allAccounts, { state.allAccounts = true }, tag = "activity-scope-all")
+                }
+                ActivityChoices {
+                    for (choice in ActivityDirection.entries) {
+                        ActivityChip(directionText(choice), direction == choice, onClick = {
+                            if (choice != direction) state.searchPaused = false
+                            state.direction = choice
+                        }, tag = "activity-direction-${choice.name.lowercase()}", icon = choice.glyph)
+                    }
+                }
+                if (canFilterPending) {
+                    WalletFilterChip(pendingOnly, { state.pendingOnly = !pendingOnly },
+                        label = { Text(stringResource(R.string.activity_pending)) },
+                        modifier = Modifier.testTag("activity-filter-pending"))
+                }
+                if (canUseCkbScript) DetailsDisclosure(stringResource(R.string.activity_advanced_search)) {
+                    WalletTextButton(onClick = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                        enteringCkbScript = true
+                    }, icon = R.drawable.stemkey_ic_clipboard_text, modifier = Modifier.testTag("activity-find-ckb-script")) {
+                        Text(stringResource(R.string.activity_find_ckb_script))
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+    }
     ActivityTimeline(entries, modifier, scroll, empty, openReceipt, openIndexed, asset = activeAsset, back = back, groupingKey = groupingKey,
         backLabel = backLabel, assetSubtitle = assetSubtitle,
         accountNames = accountNames, selectedKey = selectedKey, headerAction = {
@@ -567,7 +627,7 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                     ckbRetry++
                 }, select = ::applyAsset)
             }
-        }, controls = {
+        }, pinnedControls = {
         Column {
             val scope = stringResource(when {
                 readOnly -> R.string.read_only_account
@@ -583,7 +643,11 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
                     Text(stringResource(if (state.showSearch) R.string.close_search else R.string.search))
                 }
                 val filterState = stringResource(if (filtersOpen) R.string.activity_filters_open else R.string.activity_filters_closed)
-                WalletTextButton(onClick = { filtersOpen = !filtersOpen; focus.clearFocus() },
+                WalletTextButton(onClick = {
+                    filtersOpen = !filtersOpen
+                    focus.clearFocus()
+                    if (filtersOpen) coroutine.launch { scroll.scrollToItem(0) }
+                },
                     modifier = Modifier.testTag("activity-filters-toggle").semantics { stateDescription = filterState },
                     icon = if (filtersOpen) R.drawable.stemkey_ic_caret_up else R.drawable.stemkey_ic_caret_down) {
                     Text(stringResource(R.string.activity_filter_action))
@@ -598,61 +662,16 @@ internal fun AccountActivity(state: ActivityBrowser, modifier: Modifier, scroll:
             }
             if (hasFilters || allAccounts) Text(summary.joinToString(" · "), Modifier.testTag("activity-filter-summary"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            if (state.showSearch) {
-                Column(Modifier.fillMaxWidth().testTag("activity-search-panel").padding(bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Field(stringResource(R.string.activity_find), draft, { state.searchText = it.take(MAX_ACTIVITY_SEARCH_LENGTH + 1) },
-                        autoCorrect = false, onSearch = ::submitSearch, isError = draftTooLong,
-                        leadingIcon = R.drawable.stemkey_ic_magnifying_glass,
-                        placeholder = stringResource(if (assetSearch == null) R.string.activity_find_id_hint else R.string.activity_find_hint),
-                        clearSearch = { state.searchText = "" })
-                    val issue = when {
-                        draftTooLong -> stringResource(R.string.activity_find_too_long, MAX_ACTIVITY_SEARCH_LENGTH)
-                        editing && assetSearch == null && draftId == null -> stringResource(R.string.full_transaction_id)
-                        else -> null
-                    }
-                    if (issue != null) Text(issue, color = if (draftTooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
+            if (wide && (state.showSearch || filtersOpen)) {
+                val maxHeight = (LocalConfiguration.current.screenHeightDp.dp / 4).coerceAtMost(220.dp)
+                Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
+                    filterEditor()
                 }
             }
-            if (filtersOpen) {
-                Column(Modifier.fillMaxWidth().testTag("activity-filters-panel").padding(bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (fixed == null) ActivityChoices {
-                        ActivityChip(stringResource(R.string.all_chains), selected == null, { state.chain = null }, tag = "activity-filter-any")
-                        for (chain in ActivityChain.entries) {
-                            ActivityChip(chain.label, selected == chain, { state.chain = chain }, tag = "activity-filter-${chain.name.lowercase()}")
-                        }
-                    } else Text(fixed.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (multipleAccounts) ActivityChoices {
-                        ActivityChip(stringResource(R.string.this_account), !allAccounts, { state.allAccounts = false }, tag = "activity-scope-current")
-                        ActivityChip(stringResource(R.string.all_accounts), allAccounts, { state.allAccounts = true }, tag = "activity-scope-all")
-                    }
-                    ActivityChoices {
-                        for (choice in ActivityDirection.entries) {
-                            ActivityChip(directionText(choice), direction == choice, onClick = {
-                                if (choice != direction) state.searchPaused = false
-                                state.direction = choice
-                            }, tag = "activity-direction-${choice.name.lowercase()}", icon = choice.glyph)
-                        }
-                    }
-                    if (canFilterPending) {
-                        WalletFilterChip(pendingOnly, { state.pendingOnly = !pendingOnly },
-                            label = { Text(stringResource(R.string.activity_pending)) },
-                            modifier = Modifier.testTag("activity-filter-pending"))
-                    }
-                    if (canUseCkbScript) DetailsDisclosure(stringResource(R.string.activity_advanced_search)) {
-                        WalletTextButton(onClick = {
-                            focus.clearFocus()
-                            keyboard?.hide()
-                            enteringCkbScript = true
-                        }, icon = R.drawable.stemkey_ic_clipboard_text, modifier = Modifier.testTag("activity-find-ckb-script")) {
-                            Text(stringResource(R.string.activity_find_ckb_script))
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            }
+        }
+    }, controls = {
+        Column {
+            if (!wide) filterEditor()
             if (!pendingOnly && recheckBalance != null && (rechecking || recheckStatus != null)) {
                 val message = when {
                     rechecking -> R.string.activity_rechecking_account

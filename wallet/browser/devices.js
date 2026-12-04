@@ -382,11 +382,11 @@ export function queueContract(id, document, result, original) {
 
 export function poll(previous = []) {
     return update(async book => {
-        if (!book.relay) return { book, messages: [], comparison: null, status: "", notice: "" };
+        if (!book.relay) return { book, messages: [], comparison: null, status: "", endedPeer: "" };
         if (forgetExpired(book, now())) await save(book);
         const relay = new Relay(book.relay);
         let status = "";
-        let notice = "";
+        let endedPeer = "";
         let unreachable = false;
         async function attempt(action) {
             if (unreachable) return null;
@@ -421,7 +421,7 @@ export function poll(previous = []) {
                 if (await closed(relay, peer)) {
                     remove(book, peer.id);
                     await save(book);
-                    notice = `${peer.name} ended the pairing.`;
+                    endedPeer = peer.name;
                     return [];
                 }
                 for (const call of book.websiteCalls.filter(row => row.peer === peer.id && row.frame)) {
@@ -467,6 +467,6 @@ export function poll(previous = []) {
                 messages.set(key, { ...row, ...summary });
             }
         }
-        return { book, messages: [...messages.values()].sort((a, b) => a.message.expires - b.message.expires), comparison, status, notice };
+        return { book, messages: [...messages.values()].sort((a, b) => a.message.expires - b.message.expires), comparison, status, endedPeer };
     });
 }

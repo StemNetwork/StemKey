@@ -51,6 +51,11 @@ export function hasWalletRpcAccess(endpoint, network) {
 }
 
 export async function allowWalletRpc(endpoint, network) {
-    const permission = walletRpcPermission(endpoint, network);
+    await allowWalletNetworks([[endpoint, network]], network);
+}
+
+export async function allowWalletNetworks(endpoints, network) {
+    const origins = [...new Set(endpoints.flatMap(([endpoint, name]) => walletRpcPermission(endpoint, name).origins))];
+    const permission = { origins };
     if (!await chrome.permissions.request(permission)) throw new Error(`Allow access to the ${network} node to continue.`);
 }

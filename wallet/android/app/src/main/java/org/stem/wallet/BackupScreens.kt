@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -238,8 +239,15 @@ internal fun RecoveryReminder(model: WalletModel, openBackups: () -> Unit) {
         !model.recoveryChanges.isNullOrEmpty() -> R.string.recovery_copy_update
         else -> return
     }
-    PreferenceRow(stringResource(R.string.back_up_wallet), stringResource(title), enabled = !model.busy, tag = "wallet-recovery-reminder",
-        icon = R.drawable.stemkey_ic_archive, action = openBackups)
+    val colors = MaterialTheme.colorScheme
+    WalletTextButton(openBackups, Modifier.fillMaxWidth().testTag("wallet-recovery-reminder"), enabled = !model.busy,
+        contentPadding = PaddingValues(vertical = 5.dp), icon = R.drawable.stemkey_ic_archive) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.back_up_wallet), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            Text(stringResource(title), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        WalletGlyph(R.drawable.stemkey_ic_caret_right, 16.dp, color = colors.onSurfaceVariant)
+    }
 }
 
 @Composable

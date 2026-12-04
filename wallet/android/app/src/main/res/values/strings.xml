@@ -1529,4 +1529,6 @@
     <string name="swap_open_offer_file">Choose file</string>
     <string name="swap_offer_ready">Offer loaded. Review its amounts, fee and expiry before accepting.</string>
     <string name="swap_offer_invalid">Paste a valid StemKey offer or choose its file.</string>
+    <string name="payment_source_detail">%1$s · %2$s</string>
+    <string name="pay_from_network_balance">Pay from %1$s balance</string>
 </resources>

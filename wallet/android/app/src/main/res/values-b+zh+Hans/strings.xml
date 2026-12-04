@@ -1514,4 +1514,6 @@
     <string name="swap_open_offer_file">选择文件</string>
     <string name="swap_offer_ready">报价已导入。接受前请核对金额、费用和有效期。</string>
     <string name="swap_offer_invalid">请粘贴有效的 StemKey 报价，或选择报价文件。</string>
+    <string name="payment_source_detail">%1$s · %2$s</string>
+    <string name="pay_from_network_balance">从 %1$s 余额支付</string>
 </resources>

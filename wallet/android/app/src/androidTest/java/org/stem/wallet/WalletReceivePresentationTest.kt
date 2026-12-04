@@ -88,6 +88,10 @@ class WalletReceivePresentationTest {
         }
         val address = account.getString("ckb")
         assertEquals(address, qrPayload())
+        val qr = compose.onNodeWithTag("wallet-receive-qr").fetchSemanticsNode().boundsInRoot
+        val actions = compose.onNodeWithTag("wallet-receive-address-share").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val maxGap = with(compose.density) { 24.dp.toPx() }
+        assertTrue(actions.top - qr.bottom in 0f..maxGap)
         capture("address-zh")
         click("分享地址")
         assertShared(chooser, address)

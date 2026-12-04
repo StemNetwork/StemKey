@@ -106,4 +106,5 @@
     <string name="asset_creation_options">建立選項</string>
     <string name="asset_options">資產選項</string>
     <string name="asset_swap_action">兌換</string>
+    <string name="ckb_holding_unidentified">未命名的 CKB 持倉</string>
 </resources>

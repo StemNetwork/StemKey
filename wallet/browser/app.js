@@ -72,7 +72,7 @@ async function action(operation, success = "") {
         if (success) notice = success;
         await refresh(true);
     } catch (failure) {
-        const message = failure.message || "Unable to complete this action.";
+        const message = failure.message || t("actionFailed");
         error = page === "contracts" ? contractError(message) : message;
     } finally {
         processing = false;
@@ -86,15 +86,15 @@ async function refresh(force = false) {
     try {
         const [paired, oneTime] = await Promise.allSettled([devices.poll(view?.messages), contractTransfers.poll()]);
         if (oneTime.status === "fulfilled") transferDesk.setView(oneTime.value);
-        else if (page === "contracts") error = contractError(oneTime.reason.message || "Unable to save the contract transfer.");
+        else if (page === "contracts") error = contractError(oneTime.reason.message || t("transferSaveFailure"));
         if (paired.status === "rejected") throw paired.reason;
         view = paired.value;
-        if (view.notice) notice = view.notice;
+        if (view.endedPeer) notice = t("pairingEnded").replace("{name}", () => view.endedPeer);
         if (current && (!view.book.peers.some(peer => peer.id === current.row.peer) ||
             current.row.message.expires <= Math.floor(Date.now() / 1000))) current = null;
         draw(force);
     } catch (failure) {
-        error = failure.message || "Unable to load paired devices.";
+        error = failure.message || t("devicesFailed");
         draw(true);
     } finally { refreshing = false; }
 }
@@ -102,7 +102,7 @@ async function refresh(force = false) {
 function alert() {
     const message = error || (page === "contracts" && transferDesk.active ? contractError(transferDesk.status) : view?.status);
     if (message) {
-        const node = element("p", { className: "error" }, message);
+        const node = element("p", { className: "error" }, contractError(message));
         node.setAttribute("role", "alert");
         return node;
     }
@@ -120,7 +120,7 @@ function relayForm(alias) {
         const origin = relayOrigin(address.value);
         const url = new URL(origin);
         const granted = await chrome.permissions.request({ origins: [`${url.protocol}//${url.hostname}/*`] });
-        if (!granted) throw new Error("Allow access to this relay to connect your devices.");
+        if (!granted) throw new Error(t("relayPermission"));
         await devices.setRelay(origin);
         if (alias && alias !== origin) {
             const prior = new URL(alias);
@@ -128,30 +128,30 @@ function relayForm(alias) {
                 await chrome.permissions.remove({ origins: [`${prior.protocol}//${prior.hostname}/*`] });
             }
         }
-    }, field("HTTPS relay address", address), submit("Save relay"));
+    }, field(t("transferRelay"), address), submit(t("saveRelay")));
 }
 
 function pendingPairing(pending) {
     const comparison = view.comparison;
-    const cancel = pending.approved ? null : button("Cancel pairing", () => action(devices.cancel), "text");
-    if (comparison) return card("Confirm on both devices",
+    const cancel = pending.approved ? null : button(t("cancelPairing"), () => action(devices.cancel), "text");
+    if (comparison) return card(t("confirmBoth"),
         element("p", { className: "code" }, comparison),
-        caption("Check that the comparison code matches the one on your phone."),
-        pending.approved ? caption("Waiting for the phone to confirm.") :
-            row(button("Codes match", () => action(() => devices.confirm(comparison)), "primary", false, "check"), cancel));
-    if (pending.role === "joiner") return card("Waiting for phone", caption("Open Paired devices on your phone."), cancel);
+        caption(t("compareCodes")),
+        pending.approved ? caption(t("waitingPhoneConfirm")) :
+            row(button(t("codesMatch"), () => action(() => devices.confirm(comparison)), "primary", false, "check"), cancel));
+    if (pending.role === "joiner") return card(t("waitingPhone"), caption(t("openOnPhone")), cancel);
     const code = element("textarea", { rows: 3, value: pending.code, readOnly: true, spellcheck: false });
-    return card("Pair with your phone", caption("In StemKey, open Paired devices and enter this code."),
-        field("Pairing code", code), row(button("Copy pairing code", () => action(() => navigator.clipboard.writeText(pending.code), "Pairing code copied."), "", false, "copy"), cancel));
+    return card(t("pairPhone"), caption(t("enterOnPhone")),
+        field(t("pairingCode"), code), row(button(t("copyPairingCode"), () => action(() => navigator.clipboard.writeText(pending.code), t("pairingCopied")), "", false, "copy"), cancel));
 }
 
 function pairedDevices(book) {
-    return card("Connected devices", element("div", { className: "list" }, ...book.peers.map(peer => {
+    return card(t("connectedDevices"), element("div", { className: "list" }, ...book.peers.map(peer => {
         const name = element("input", { maxLength: 40, value: peer.name, required: true });
-        const rename = element("details", {}, element("summary", {}, "Rename"), form(
-            () => devices.rename(peer.id, name.value.trim()), field("Device name", name), submit("Save name")));
-        const forget = element("details", {}, element("summary", {}, "Forget"), caption("The phone will receive an authenticated removal."),
-            button("Forget device", () => action(() => devices.forget(peer.id), "Pairing removed."), "destructive", false, "trash"));
+        const rename = element("details", {}, element("summary", {}, t("rename")), form(
+            () => devices.rename(peer.id, name.value.trim()), field(t("deviceName"), name), submit(t("saveName"))));
+        const forget = element("details", {}, element("summary", {}, t("forget")), caption(t("removalHint")),
+            button(t("forgetDevice"), () => action(() => devices.forget(peer.id), t("removedPairing")), "destructive", false, "trash"));
         return element("article", { className: "stack" }, element("strong", {}, peer.name), row(rename, forget));
     })));
 }
@@ -160,19 +160,19 @@ function devicesPage() {
     const { book } = view;
     const pairing = book.pairing;
     const code = element("textarea", { rows: 2, required: true, maxLength: 230, spellcheck: false, autocomplete: "off" });
-    const content = [heading("Paired devices", book.relay ? "Phone and browser connections" : "Connect your phone to exchange space approvals.")];
+    const content = [heading(t("pairedDevices"), book.relay ? t("phoneConnections") : t("connectToExchange"))];
     if (!book.relay) {
-        content.push(card("Transfer relay", caption("Use the same relay address on both devices."), relayForm("")));
+        content.push(card(t("relaySection"), caption(t("sameRelayHint")), relayForm("")));
         return content;
     }
     if (pairing) content.push(pendingPairing(pairing));
     else {
-        const join = form(() => devices.begin(code.value.trim()), field("Pairing code from phone", code), submit("Join device"));
-        content.push(card("Pair a device", caption("Create a pairing code or enter the one shown on your phone."),
-            row(button("Create pairing code", () => action(() => devices.begin()), "primary", false, "link-simple")), join));
+        const join = form(() => devices.begin(code.value.trim()), field(t("codeFromPhone"), code), submit(t("joinDevice")));
+        content.push(card(t("pair"), caption(t("createCodeHint")),
+            row(button(t("createCode"), () => action(() => devices.begin()), "primary", false, "link-simple")), join));
     }
     if (book.peers.length) content.push(pairedDevices(book));
-    const relay = element("details", {}, element("summary", {}, "Transfer relay"), caption(book.relay),
+    const relay = element("details", {}, element("summary", {}, t("relaySection")), caption(book.relay),
         (!pairing && !book.peers.length && !book.closures.length) ? relayForm(book.relay) : null);
     content.push(element("section", { className: "card stack" }, relay));
     return content;
@@ -180,7 +180,7 @@ function devicesPage() {
 
 async function fileProposal(input) {
     const file = input.files.item(0);
-    if (!file || file.size > proposalLimit) throw new Error("Choose a proposal JSON file under 1 MB.");
+    if (!file || file.size > proposalLimit) throw new Error(t("proposalTooLarge"));
     return proposal(parse(await file.text()));
 }
 
@@ -211,24 +211,24 @@ function requestPage() {
     const existing = view.book.saved.some(saved => saved.peer === item.peer && saved.message.id === item.message.id);
     const file = fileField();
     return [
-        row(button("‹ Approval inbox", () => { current = null; error = ""; draw(true); }, "text")),
-        heading(readable(proposal.title), reply ? "Approval returned from " + peer.name : "Proposal from " + peer.name),
-        card("Device request", element("dl", {},
-            element("dt", {}, "Space"), element("dd", {}, readable(proposal.space.name)),
-            element("dt", {}, "Network"), element("dd", {}, proposal.format === "stem-native-space-proposal-1" ? "Stem" : "CKB"),
-            element("dt", {}, "Expires"), element("dd", {}, date(item.message.expires))),
-        caption("Open the proposal in StemKey to verify transaction details and signatures."),
-        row(button("Download proposal", () => download(proposal), "primary", false, "download-simple"),
-            existing ? null : button("Save request", () => action(() => devices.keep(item), "Request saved."), "", false, "archive"),
-            button(existing ? "Remove saved request" : "Dismiss", () => action(async () => {
+        row(button(t("backInbox"), () => { current = null; error = ""; draw(true); }, "text")),
+        heading(readable(proposal.title), t(reply ? "approvalFrom" : "proposalFrom").replace("{name}", () => peer.name)),
+        card(t("request"), element("dl", {},
+            element("dt", {}, t("space")), element("dd", {}, readable(proposal.space.name)),
+            element("dt", {}, t("network")), element("dd", {}, proposal.format === "stem-native-space-proposal-1" ? "Stem" : "CKB"),
+            element("dt", {}, t("expires")), element("dd", {}, date(item.message.expires))),
+        caption(t("reviewProposal")),
+        row(button(t("downloadProposal"), () => download(proposal), "primary", false, "download-simple"),
+            existing ? null : button(t("save"), () => action(() => devices.keep(item), t("savedNotice")), "", false, "archive"),
+            button(existing ? t("remove") : t("dismiss"), () => action(async () => {
                 await devices.dismiss(item);
                 current = null;
             }), "text"))),
-        reply ? null : card("Return an approval", form(async () => {
+        reply ? null : card(t("returnApproval"), form(async () => {
             await devices.queue(peer.id, await fileProposal(file), item);
             current = null;
-            notice = "Approval queued.";
-        }, field("Approval file", file), submit("Send approval"))),
+            notice = t("approvalQueued");
+        }, field(t("approvalFile"), file), submit(t("sendApproval")))),
     ];
 }
 
@@ -243,19 +243,19 @@ function inboxPage() {
     const peer = element("select", {}, ...book.peers.map(item => element("option", { value: item.id }, item.name)));
     const list = (rows, display) => element("div", { className: "list" }, ...rows.map(display));
     const messageRow = (item, label) => element("article", { className: "row spread" },
-        element("div", {}, element("strong", {}, readable(label)), element("div", { className: "label" }, "Expires " + date(item.message.expires))),
+        element("div", {}, element("strong", {}, readable(label)), element("div", { className: "label" }, t("expires") + " " + date(item.message.expires))),
         detailOpener(item.message.id, button(t("open"), () => showRequest(item), "", false, "clipboard-text")));
     return [
-        heading("Approval inbox", "Exchange space proposals with your paired wallet."),
-        card("From paired devices", messages.length ? list(messages, item => messageRow(item, peerName(item.peer))) : caption("No new requests.")),
-        saved.length ? card("Saved requests", list(saved, item => messageRow(item, item.title))) : null,
-        book.peers.length ? card("Send a proposal", form(async () => {
+        heading(t("approvalInbox"), t("exchangeHint")),
+        card(t("paired"), messages.length ? list(messages, item => messageRow(item, peerName(item.peer))) : caption(t("noRequests"))),
+        saved.length ? card(t("saved"), list(saved, item => messageRow(item, item.title))) : null,
+        book.peers.length ? card(t("sendProposal"), form(async () => {
             await devices.queue(peer.value, await fileProposal(file));
-        }, field("Paired device", peer), field("Proposal file", file), submit("Send proposal"))) :
-            card("Pair a device", button("Open paired devices", () => navigate("devices"), "primary")),
-        sent.length ? card("Sent requests", list(sent, item => element("article", { className: "row spread" },
+        }, field(t("device"), peer), field(t("proposalFile"), file), submit(t("submitProposal")))) :
+            card(t("pair"), button(t("openDevices"), () => navigate("devices"), "primary")),
+        sent.length ? card(t("sent"), list(sent, item => element("article", { className: "row spread" },
             element("div", {}, element("strong", {}, readable(item.title)), element("div", { className: "label" }, peerName(item.peer))),
-            element("span", { className: "eyebrow" }, item.delivered ? "Delivered to relay" : "Queued")))) : null,
+            element("span", { className: "eyebrow" }, item.delivered ? t("delivered") : t("queued"))))) : null,
     ];
 }
 
@@ -341,18 +341,20 @@ function websitesPage() {
     const address = element("input", { type: "url", required: true, maxLength: 4096, autocomplete: "off" });
     const phone = element("select", {}, ...book.peers.map(peer => element("option", { value: peer.id }, peer.name)));
     return [
-        heading("Website connections", "Choose which websites can send requests to your phone."),
-        book.peers.length ? card("Allow a website", form(async () => {
+        heading(t("websiteConnections"), t("chooseWebsites")),
+        book.peers.length ? card(t("allowSiteForm"), form(async () => {
             await devices.allowWebsite(websiteOrigin(address.value), phone.value);
-        }, field("Website address", address), field("Paired wallet", phone), submit("Allow website"))) :
-            card("Pair a device", button("Open paired devices", () => navigate("devices"), "primary")),
-        book.websites.length ? card("Allowed websites", element("div", { className: "list" }, ...book.websites.map(site =>
+        }, field(t("siteAddress"), address), field(t("pairedWallet"), phone), submit(t("allowSite")))) :
+            card(t("pair"), button(t("openDevices"), () => navigate("devices"), "primary")),
+        book.websites.length ? card(t("allowedSites"), element("div", { className: "list" }, ...book.websites.map(site =>
             element("article", { className: "row spread" },
                 element("div", {}, element("strong", {}, site.origin),
                     element("div", { className: "label" }, book.peers.find(peer => peer.id === site.peer)?.name)),
-                button("Remove website", () => action(() => devices.removeWebsite(site.origin), "Website removed."), "destructive", false, "link-break"))))) : null,
-        element("details", { className: "card" }, element("summary", {}, "Developer details"),
-            field("Extension ID", element("input", { readOnly: true, value: chrome.runtime.id }))),
+                element("details", {}, element("summary", {}, t("removeSite")), caption(t("confirmRemoval")),
+                    button(t("removeSite"), () => action(() => devices.removeWebsite(site.origin), t("removedSite")),
+                        "destructive", false, "link-break")))))) : null,
+        element("details", { className: "card" }, element("summary", {}, t("developerDetails")),
+            field(t("extensionId"), element("input", { readOnly: true, value: chrome.runtime.id }))),
     ];
 }
 
@@ -380,7 +382,6 @@ function draw(force = false) {
         renderedDetail = null;
         returnToList = null;
         pageMotion.settle();
-        main.lang = page === "contracts" ? contractLanguage : "";
         for (const [id, { tab, glyph, icon }] of navigation) {
             const current = sectionFor(page) === id;
             if (current) tab.setAttribute("aria-current", "page");
@@ -388,17 +389,17 @@ function draw(force = false) {
             glyph.style.setProperty("--glyph", `url("icons/${icon}${current ? "-fill" : ""}.svg")`);
         }
         if (page === "local") {
-            main.replaceChildren(caption("Opening the local wallet…"));
+            main.replaceChildren(caption(t("openingWallet")));
             walletLoad ??= import("./local-wallet.js").then(module => module.localWallet(main));
             walletLoad.then(local => {
                 if (pageVisit !== visit) return;
                 wallet = local;
                 return wallet.show();
             }).catch(() => {
-                if (pageVisit === visit) main.replaceChildren(heading("Local wallet"),
-                    caption("Install the built StemKey extension to open the local wallet."));
+                if (pageVisit === visit) main.replaceChildren(heading(t("localWallet")),
+                    caption(t("installExtension")));
             });
-        } else if (!view) main.replaceChildren(caption("Loading device connections…"));
+        } else if (!view) main.replaceChildren(caption(t("loadingDevices")));
     }
     if (page === "local") return;
     if (!view) {
